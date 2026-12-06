@@ -185,6 +185,7 @@ struct CallAudioStatus: Equatable, Sendable {
     /// How the module endpoints were resolved (R14) — a
     /// `callaudio.topology.*` localization key shown as a settings caption.
     var topologyEvidenceKey: String?
+    var moduleDiscoveryIssue: ModuleAudioDiscoveryIssue?
     var selectedInputUID: String?
     var selectedOutputUID: String?
     var selectedModuleUID: String?

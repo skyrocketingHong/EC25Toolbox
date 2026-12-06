@@ -1285,7 +1285,7 @@
 /* 通话音频（P6） */
 "settings.group.call_audio" = "通话音频";
 "settings.callaudio.module_device.title" = "模块声卡";
-"settings.callaudio.module_device.help" = "通话使用的模块 USB 声卡；按 USB 设备名称自动识别，识别错误时可手动指定。";
+"settings.callaudio.module_device.help" = "可自动识别模块 USB 声卡，也可选择一个端点，使用同一声卡的输入和输出。";
 "settings.callaudio.module_device.auto" = "自动识别";
 "settings.callaudio.input_device.title" = "通话麦克风";
 "settings.callaudio.input_device.help" = "选择实体 Mac 麦克风或“系统音频”作为通话上行输入。本机直连时，若“跟随系统默认”找不到安全的实体麦克风，会自动改用系统音频；模块采集端点始终会被排除。";
@@ -1295,11 +1295,17 @@
 "settings.callaudio.device.system_audio" = "系统音频";
 "settings.callaudio.device.system_audio.local_only" = "系统音频（仅本机直连）";
 "settings.callaudio.module_status.title" = "模块声卡状态";
-"settings.callaudio.module_status.help" = "当前识别到的模块 USB 声卡；未检测到时通话无声。";
+"settings.callaudio.module_status.help" = "通话音频需要模块 USB 声卡的输入和输出端点。";
 "settings.callaudio.module_status.missing" = "未检测到模块声卡";
 "settings.callaudio.module_status.missing_voice_capable" = "未检测到（固件支持 USB 语音）";
 "settings.callaudio.module_status.missing.help" = "未在系统音频设备中发现模块声卡。请先在设置的“模块配置”中确认 USB Audio 已开启并重启模块；改动 USB 配置会使连接中断数十秒。";
-"settings.callaudio.module_status.found.help" = "模块声卡已就绪，通话时自动建立双向音频链路。";
+"settings.callaudio.module_status.found.help" = "已检测到 USB 音频的输入和输出端点。可在通话时查看双向链路状态。";
+"callaudio.discovery.missing_input" = "缺少模块音频输入";
+"callaudio.discovery.missing_input.help" = "请在“音频 MIDI 设置”中确认模块有输入端点，然后重新连接模块并重试。";
+"callaudio.discovery.missing_output" = "缺少模块音频输出";
+"callaudio.discovery.missing_output.help" = "请在“音频 MIDI 设置”中确认模块有输出端点，然后重新连接模块并重试。";
+"callaudio.discovery.ambiguous" = "无法确定模块声卡归属";
+"callaudio.discovery.ambiguous.help" = "无法将音频端点关联到当前模块。请只连接当前模块后重试。";
 "settings.callaudio.link_status.title" = "链路状态";
 "settings.callaudio.link_status.help" = "“帧流正常”表示两端持续传输帧；是否检测到声音信号会单独显示。";
 "settings.callaudio.mic_permission" = "麦克风";

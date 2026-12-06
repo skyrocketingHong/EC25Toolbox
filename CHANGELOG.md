@@ -4,6 +4,12 @@ English | [简体中文](./CHANGELOG_ZH.md)
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## 27.1.2
+
+### Fixed
+
+- Fix discovery and pairing for separate EC20F USB audio endpoints by matching the input and output to the same physical modem. A matching EC20F device was unavailable, so two-way call audio still needs hardware verification. [Issue #3](https://github.com/skyrocketingHong/EC25Toolbox/issues/3)
+
 ## 27.1.1
 
 ### Added

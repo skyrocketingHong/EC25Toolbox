@@ -71,12 +71,19 @@ final class AudioDeviceCatalog {
 
     /// Current device inventory plus the UIDs of the system default
     /// input/output devices.
-    func snapshot() -> (all: [AudioDeviceSummary], defaultInputUID: String?, defaultOutputUID: String?) {
+    func snapshot() -> (
+        all: [AudioDeviceSummary],
+        defaultInputUID: String?,
+        defaultOutputUID: String?,
+        usbAudioParents: [USBAudioRegistryParent]
+    ) {
         let devices = Self.deviceIDs().compactMap(Self.summarize)
+        let usbAudioUIDs = Set(devices.filter { $0.isUSB && ($0.hasInput || $0.hasOutput) }.map(\.uid))
         return (
             devices,
             Self.defaultDeviceUID(selector: kAudioHardwarePropertyDefaultInputDevice),
-            Self.defaultDeviceUID(selector: kAudioHardwarePropertyDefaultOutputDevice)
+            Self.defaultDeviceUID(selector: kAudioHardwarePropertyDefaultOutputDevice),
+            USBAudioRegistry.parents(matching: usbAudioUIDs)
         )
     }
 

@@ -4,6 +4,12 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)。
 
+## 27.1.2
+
+### 修复
+
+- 修正 EC20F 分离式 USB 音频端点的识别与配对逻辑，按物理模块关联输入和输出。本次缺少对应的 EC20F 设备，双向通话音频仍需实机验证。 [Issue #3](https://github.com/skyrocketingHong/EC25Toolbox/issues/3)
+
 ## 27.1.1
 
 ### 新增

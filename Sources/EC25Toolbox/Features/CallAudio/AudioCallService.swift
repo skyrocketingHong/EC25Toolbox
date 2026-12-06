@@ -10,9 +10,9 @@ struct CallAudioPreferences {
     /// Manual override for the module sound card; nil = auto-match.
     var moduleDeviceUID: String?
     var ringtoneFileName: String?
-    /// Physical USB parent of the store's module. This prevents two identical
+    /// Physical USB identity of the store's module. This prevents two identical
     /// EC25/DJI sound cards from being cross-wired when both are attached.
-    var preferredModuleParent: USBAudioParentKey?
+    var moduleDescriptor: USBModemDescriptor?
     /// Transient UAC forwarding readiness. The call command path sets this to
     /// true only after `AT+QPCMV=1,2` succeeds; nil/false must not build an
     /// all-zero bridge and present it as working.
@@ -23,14 +23,14 @@ struct CallAudioPreferences {
         outputDeviceUID: String? = nil,
         moduleDeviceUID: String? = nil,
         ringtoneFileName: String? = nil,
-        preferredModuleParent: USBAudioParentKey? = nil,
+        moduleDescriptor: USBModemDescriptor? = nil,
         moduleVoiceReady: Bool? = nil
     ) {
         self.inputDeviceUID = inputDeviceUID
         self.outputDeviceUID = outputDeviceUID
         self.moduleDeviceUID = moduleDeviceUID
         self.ringtoneFileName = ringtoneFileName
-        self.preferredModuleParent = preferredModuleParent
+        self.moduleDescriptor = moduleDescriptor
         self.moduleVoiceReady = moduleVoiceReady
     }
 }
@@ -145,36 +145,29 @@ final class CallAudioService {
         let snapshot = catalog.snapshot()
         let prefs = preferences()
 
-        status.outputDevices = snapshot.all.filter(\.hasOutput)
-        status.moduleCandidates = snapshot.all.filter { ModuleAudioMatcher.score($0) != nil }
-        if let resolution = ModuleAudioTopology.resolve(
+        let resolution = ModuleAudioTopology.resolve(
             devices: snapshot.all,
             overrideUID: prefs.moduleDeviceUID,
-            preferredParent: prefs.preferredModuleParent
-        ) {
-            status.moduleDevice = resolution.group.captureDevice ?? resolution.group.playbackDevice
-            // Direction comes solely from stream scopes, never from USB
-            // interface numbers (R14).
-            status.moduleInputDevice = resolution.group.captureDevice
-            status.moduleOutputDevice = resolution.group.playbackDevice
-            status.topologyEvidenceKey = resolution.evidence.localizationKey
-        } else {
-            status.moduleDevice = nil
-            status.moduleInputDevice = nil
-            status.moduleOutputDevice = nil
-            status.topologyEvidenceKey = nil
-        }
-        let moduleUIDs = Set([
-            status.moduleInputDevice?.uid,
-            status.moduleOutputDevice?.uid,
-        ].compactMap { $0 })
-        status.inputDevices = CallAudioInputSource.eligiblePhysicalInputs(
-            from: snapshot.all,
-            moduleUIDs: moduleUIDs
+            registryParents: snapshot.usbAudioParents,
+            modem: prefs.moduleDescriptor
         )
-        status.selectedInputUID = prefs.inputDeviceUID
-        status.selectedOutputUID = prefs.outputDeviceUID
-        status.selectedModuleUID = prefs.moduleDeviceUID
+        var next = status
+        next.moduleCandidates = resolution.candidates
+        next.moduleDevice = resolution.captureDevice ?? resolution.playbackDevice
+        // Direction comes solely from stream scopes, never from USB interface numbers.
+        next.moduleInputDevice = resolution.captureDevice
+        next.moduleOutputDevice = resolution.playbackDevice
+        next.topologyEvidenceKey = resolution.evidence?.localizationKey
+        next.moduleDiscoveryIssue = resolution.issue
+        next.inputDevices = CallAudioInputSource.eligiblePhysicalInputs(
+            from: snapshot.all,
+            moduleUIDs: resolution.moduleUIDs
+        )
+        next.outputDevices = snapshot.all.filter { $0.hasOutput && !resolution.moduleUIDs.contains($0.uid) }
+        next.selectedInputUID = prefs.inputDeviceUID
+        next.selectedOutputUID = prefs.outputDeviceUID
+        next.selectedModuleUID = prefs.moduleDeviceUID
+        status = next
     }
 
     private func handleDevicesChanged() {
@@ -268,7 +261,9 @@ final class CallAudioService {
 
         guard let moduleCapture = status.moduleInputDevice,
               let modulePlayback = status.moduleOutputDevice else {
-            recoverFromTransientDeviceLoss(finalErrorKey: "callaudio.error.no_module_device")
+            recoverFromTransientDeviceLoss(
+                finalErrorKey: status.moduleDiscoveryIssue?.localizationKey ?? "callaudio.error.no_module_device"
+            )
             return
         }
 
@@ -324,8 +319,14 @@ final class CallAudioService {
 
         // Resolve the Mac endpoints the same way the bridge will, so the
         // format plan covers exactly the devices that will run.
-        let macOutputUID = prefs.outputDeviceUID
-            ?? AudioDeviceCatalog.defaultDeviceUID(selector: kAudioHardwarePropertyDefaultOutputDevice)
+        let macOutputUID: String?
+        if let selectedOutput = prefs.outputDeviceUID {
+            macOutputUID = status.outputDevices.first(where: { $0.uid == selectedOutput })?.uid
+        } else {
+            let defaultOutput = AudioDeviceCatalog.defaultDeviceUID(selector: kAudioHardwarePropertyDefaultOutputDevice)
+            macOutputUID = status.outputDevices.first(where: { $0.uid == defaultOutput })?.uid
+                ?? status.outputDevices.first?.uid
+        }
 
         guard let endpointFormats = resolveEndpointFormats(
             macInputUID: macInputUID,

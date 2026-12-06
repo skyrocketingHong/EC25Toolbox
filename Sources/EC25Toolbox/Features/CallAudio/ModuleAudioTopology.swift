@@ -1,91 +1,69 @@
 import Foundation
-import CoreAudio
 
-/// USB identity parsed from a USB Audio Class device UID (R14). Apple's USB
-/// audio driver derives `kAudioDevicePropertyDeviceUID` from the IORegistry
-/// parent chain, so a UID like
-/// `AppleUSBAudioEngine:Foo:Bar:9580:8139:1:2` carries the vendor/product IDs,
-/// the USB location (parent anchor), and the interface number. Two endpoints
-/// sharing vendor/product/location belong to the same physical module even
-/// when the HAL exposes them as separate devices.
-struct USBAudioIdentity: Equatable, Hashable, Sendable {
+/// Compatibility with observed numeric UID tails. CoreAudio UIDs are opaque;
+/// use registry evidence first, and never infer stream direction from a UID.
+struct USBAudioIdentity: Equatable, Sendable {
     var vid: UInt32
     var pid: UInt32
-    /// USB location ID — same value means the same USB parent instance.
-    var location: UInt32?
-    /// Interface number from the UID, when present. The audio-control
-    /// interface has no streams; streaming interfaces carry the in/out
-    /// endpoints. Direction never derives from this number — only from the
-    /// device's input/output stream scopes.
+    var location: UInt32
     var interface: UInt32?
 
-    /// EC25-compatible and original first-generation DJI modem vendor IDs.
-    static let quectelVID: UInt32 = 0x2c7c
-    static let djiVID: UInt32 = 0x2ca3
-
-    var isKnownModemVendor: Bool { vid == Self.quectelVID || vid == Self.djiVID }
-
-    /// Parses the numeric tail of an `AppleUSBAudioEngine:` UID. Field order
-    /// across macOS releases is vendor, product, then optionally location and
-    /// interface; textual segments (manufacturer/product) are skipped, and
-    /// decimal or `0x`-prefixed values are both accepted. nil when the UID
-    /// carries no parseable identity (aggregates, non-USB, future formats).
-    static func parse(uid: String) -> USBAudioIdentity? {
-        guard uid.hasPrefix("AppleUSBAudioEngine:") else { return nil }
-        let fields = uid.split(separator: ":").dropFirst()
-        let numbers = fields.compactMap { field -> UInt32? in
-            Self.parseNumber(String(field))
-        }
-        guard numbers.count >= 2 else { return nil }
-        var identity = USBAudioIdentity(vid: numbers[0], pid: numbers[1])
-        if numbers.count >= 3 { identity.location = numbers[2] }
-        if numbers.count >= 4 { identity.interface = numbers[3] }
-        return identity
-    }
-
-    private static func parseNumber(_ text: String) -> UInt32? {
-        if text.hasPrefix("0x"), let value = UInt32(text.dropFirst(2), radix: 16) {
-            return value
-        }
-        return UInt32(text, radix: 10)
-    }
-
-    /// Grouping key: same physical module instance.
     var parentKey: USBAudioParentKey {
         USBAudioParentKey(vid: vid, pid: pid, location: location)
     }
+
+    static func parse(uid: String) -> USBAudioIdentity? {
+        guard let fields = fields(uid: uid) else { return nil }
+        let tail = fields.dropFirst(2)
+        // Two numeric fields can be a serial and an interface, and do not
+        // establish a physical location even in the legacy VID/PID format.
+        guard (3...4).contains(tail.count) else { return nil }
+        let numbers = tail.compactMap(parseNumber)
+        guard numbers.count == tail.count,
+              (1...UInt32(UInt16.max)).contains(numbers[0]),
+              (1...UInt32(UInt16.max)).contains(numbers[1]) else { return nil }
+        return USBAudioIdentity(
+            vid: numbers[0],
+            pid: numbers[1],
+            location: numbers[2],
+            interface: numbers.count > 3 ? numbers[3] : nil
+        )
+    }
+
+    static func serialAndInterface(uid: String) -> (serial: String, interface: UInt32)? {
+        guard let fields = fields(uid: uid), fields.count == 4, !fields[2].isEmpty,
+              let number = UInt8(fields[3]) else { return nil }
+        return (String(fields[2]), UInt32(number))
+    }
+
+    private static func fields(uid: String) -> [Substring]? {
+        let fields = uid.split(separator: ":", omittingEmptySubsequences: false)
+        guard fields.first == "AppleUSBAudioEngine" else { return nil }
+        return Array(fields.dropFirst())
+    }
+
+    private static func parseNumber(_ text: Substring) -> UInt32? {
+        if text.hasPrefix("0x") || text.hasPrefix("0X") {
+            return UInt32(text.dropFirst(2), radix: 16)
+        }
+        return UInt32(text, radix: 10)
+    }
 }
 
-/// Identity of one physical USB audio device instance (R14): vendor, product,
-/// and location anchor. Interface numbers are deliberately excluded — the
-/// module's control and streaming interfaces share a parent.
+/// Identity of one USB attachment when its location is known.
 struct USBAudioParentKey: Equatable, Hashable, Sendable {
     var vid: UInt32
     var pid: UInt32
     var location: UInt32?
+
+    var isSupportedModem: Bool {
+        ModuleUSBIdentity(vendorID: Int(vid), productID: Int(pid)) != nil
+    }
 }
 
-/// One physical module's audio endpoints (R14): the devices grouped under a
-/// common USB parent, split by stream scope.
-struct ModuleEndpointGroup: Equatable, Sendable {
-    var identity: USBAudioIdentity
-    /// Device with input streams — the module capture side feeding downlink.
-    var captureDevice: AudioDeviceSummary?
-    /// Device with output streams — the module playback side receiving uplink.
-    var playbackDevice: AudioDeviceSummary?
-
-    var isComplete: Bool { captureDevice != nil && playbackDevice != nil }
-}
-
-/// How the module endpoints were resolved (R14 diagnostics).
 enum ModuleTopologyEvidence: Equatable, Sendable {
-    /// The user's saved override matched a present device.
     case override
-    /// Grouped by shared USB vendor/product/location identity; prefers known
-    /// modem vendor IDs, then complete groups.
     case usbParentIdentity
-    /// No parseable USB identity anywhere — legacy name/vendor scoring picked
-    /// the endpoints (fallback only, never used to decide direction).
     case nameScoreFallback
 
     var localizationKey: String {
@@ -97,96 +75,202 @@ enum ModuleTopologyEvidence: Equatable, Sendable {
     }
 }
 
-/// Resolves the module's two audio endpoints by USB parent identity (R14).
-///
-/// Rules, in order:
-/// 1. A saved override UID wins when that device exists.
-/// 2. USB devices are grouped by (vendor, product, location); the group whose
-///    vendor is the known modem vendor (0x2c7c) wins over any other complete
-///    group; within the group, direction comes solely from the devices'
-///    input/output stream scopes.
-/// 3. Without any parseable USB identity, fall back to `ModuleAudioMatcher`
-///    name scoring per direction — never as a direction decider.
+enum ModuleAudioDiscoveryIssue: Equatable, Sendable {
+    case missingInput
+    case missingOutput
+    case ambiguous
+
+    var localizationKey: String {
+        switch self {
+        case .missingInput: "callaudio.discovery.missing_input"
+        case .missingOutput: "callaudio.discovery.missing_output"
+        case .ambiguous: "callaudio.discovery.ambiguous"
+        }
+    }
+}
+
 enum ModuleAudioTopology {
-    struct Resolution: Equatable, Sendable {
-        var group: ModuleEndpointGroup
-        var evidence: ModuleTopologyEvidence
-        /// All groups found, for the settings diagnostics list.
-        var groups: [ModuleEndpointGroup]
+    struct Resolution {
+        var captureDevice: AudioDeviceSummary?
+        var playbackDevice: AudioDeviceSummary?
+        var candidates: [AudioDeviceSummary] = []
+        var evidence: ModuleTopologyEvidence?
+        var issue: ModuleAudioDiscoveryIssue?
+        var moduleUIDs: Set<String> = []
+    }
+
+    /// Registry entries stay distinct even if their physical location is absent.
+    private enum Parent: Equatable {
+        case registry(Int)
+        case legacy(USBAudioParentKey)
+
+        func key(in registry: [USBAudioRegistryParent]) -> USBAudioParentKey {
+            switch self {
+            case .registry(let index): registry[index].key
+            case .legacy(let key): key
+            }
+        }
+    }
+
+    private struct Endpoint {
+        var device: AudioDeviceSummary
+        var parents: [Parent]
     }
 
     static func resolve(
         devices: [AudioDeviceSummary],
         overrideUID: String?,
-        preferredParent: USBAudioParentKey? = nil
-    ) -> Resolution? {
-        if let overrideUID, !overrideUID.isEmpty,
-           let overridden = devices.first(where: { $0.uid == overrideUID }),
-           preferredParent == nil
-                || USBAudioIdentity.parse(uid: overridden.uid)?.parentKey == preferredParent {
-            let group = ModuleEndpointGroup(
-                identity: USBAudioIdentity.parse(uid: overridden.uid)
-                    ?? USBAudioIdentity(vid: 0, pid: 0),
-                captureDevice: overridden.hasInput ? overridden : nil,
-                playbackDevice: overridden.hasOutput ? overridden : nil
-            )
-            return Resolution(group: group, evidence: .override, groups: [group])
+        registryParents: [USBAudioRegistryParent] = [],
+        modem: USBModemDescriptor? = nil
+    ) -> Resolution {
+        let endpoints = devices
+            .filter { $0.isUSB && ($0.hasInput || $0.hasOutput) }
+            .sorted { $0.uid < $1.uid }
+            .map { Endpoint(device: $0, parents: parents(of: $0.uid, in: registryParents)) }
+        let identified = endpoints.filter { endpoint in
+            endpoint.parents.contains { $0.key(in: registryParents).isSupportedModem }
         }
+        let unverified = endpoints.filter {
+            $0.parents.isEmpty && ModuleAudioMatcher.score($0.device) != nil
+        }.map(\.device)
 
-        var groups: [USBAudioParentKey: ModuleEndpointGroup] = [:]
-        for device in devices {
-            guard device.isUSB,
-                  let identity = USBAudioIdentity.parse(uid: device.uid) else { continue }
-            var group = groups[identity.parentKey]
-                ?? ModuleEndpointGroup(identity: identity)
-            if device.hasInput { group.captureDevice = merge(group.captureDevice, device) }
-            if device.hasOutput { group.playbackDevice = merge(group.playbackDevice, device) }
-            groups[identity.parentKey] = group
-        }
-        let allGroups = groups.values.sorted {
-            $0.identity.isKnownModemVendor && !$1.identity.isKnownModemVendor
-        }
-
-        // A known modem vendor beats every other group; otherwise the most
-        // complete group wins, then the lowest vendor ID for stability.
-        let ranked = allGroups.sorted { lhs, rhs in
-            let lhsPreferred = preferredParent.map { lhs.identity.parentKey == $0 } ?? false
-            let rhsPreferred = preferredParent.map { rhs.identity.parentKey == $0 } ?? false
-            if lhsPreferred != rhsPreferred { return lhsPreferred }
-            let lhsModem = lhs.identity.isKnownModemVendor
-            let rhsModem = rhs.identity.isKnownModemVendor
-            if lhsModem != rhsModem { return lhsModem }
-            if lhs.isComplete != rhs.isComplete { return lhs.isComplete }
-            if lhs.identity.vid != rhs.identity.vid {
-                return lhs.identity.vid < rhs.identity.vid
+        var result: Resolution
+        if let modem {
+            let targetParents = parents(of: modem, in: registryParents)
+            if targetParents.count == 1, let parent = targetParents.first {
+                result = resolve(parent: parent, endpoints: endpoints, overrideUID: overrideUID)
+            } else {
+                result = Resolution(issue: targetParents.isEmpty ? nil : .ambiguous)
             }
-            return lhs.identity.pid < rhs.identity.pid
+        } else {
+            result = resolveUnscoped(endpoints: identified, unverified: unverified, overrideUID: overrideUID)
         }
-        if let best = ranked.first, best.isComplete || best.identity.isKnownModemVendor {
-            return Resolution(group: best, evidence: .usbParentIdentity, groups: allGroups)
-        }
-
-        // No USB identity to group by — legacy name scoring, direction-safe
-        // because each side still requires matching stream scopes.
-        guard
-            let capture = ModuleAudioMatcher.bestMatch(in: devices, overrideUID: nil, direction: .input),
-            let playback = ModuleAudioMatcher.bestMatch(in: devices, overrideUID: nil, direction: .output)
-        else { return nil }
-        let group = ModuleEndpointGroup(
-            identity: USBAudioIdentity(vid: 0, pid: 0),
-            captureDevice: capture,
-            playbackDevice: playback
-        )
-        return Resolution(group: group, evidence: .nameScoreFallback, groups: [group])
+        result.moduleUIDs = Set(identified.map(\.device.uid) + result.candidates.map(\.uid))
+        return result
     }
 
-    /// When both sides resolve to the same group member set, keeps a stable
-    /// representative (lowest UID).
-    private static func merge(
-        _ current: AudioDeviceSummary?,
-        _ candidate: AudioDeviceSummary
-    ) -> AudioDeviceSummary {
-        guard let current else { return candidate }
-        return current.uid < candidate.uid ? current : candidate
+    private static func parents(of modem: USBModemDescriptor, in registry: [USBAudioRegistryParent]) -> [Parent] {
+        let serialMatches = registry.indices.filter {
+            registry[$0].key.vid == modem.vendorID
+                && registry[$0].key.pid == modem.productID
+                && modem.serialNumber != nil
+                && registry[$0].serialNumber == modem.serialNumber
+        }.map(Parent.registry)
+        // AT transport identifies same-model devices by serial when present.
+        // A location alone cannot disambiguate which of those sessions opened.
+        if serialMatches.count > 1 { return serialMatches }
+        if let key = modem.audioParentKey {
+            return parents(matching: key, in: registry).filter {
+                guard case .registry(let index) = $0,
+                      let expectedSerial = modem.serialNumber,
+                      let attachedSerial = registry[index].serialNumber else { return true }
+                return attachedSerial == expectedSerial
+            }
+        }
+        return serialMatches
+    }
+
+    private static func parents(of uid: String, in registry: [USBAudioRegistryParent]) -> [Parent] {
+        let exact = registry.indices.filter { registry[$0].engineUIDs.contains(uid) }
+        if !exact.isEmpty { return exact.map(Parent.registry) }
+
+        if let fields = USBAudioIdentity.serialAndInterface(uid: uid) {
+            let serialMatches = registry.indices.filter { registry[$0].serialNumber == fields.serial }
+            if serialMatches.contains(where: { registry[$0].audioInterfaceNumbers.contains(fields.interface) }) {
+                // A matching interface confirms the UID shape. A repeated serial
+                // still does not identify the particular physical device.
+                return serialMatches.map(Parent.registry)
+            }
+            if !serialMatches.isEmpty { return [] }
+        }
+
+        guard let identity = USBAudioIdentity.parse(uid: uid) else { return [] }
+        return parents(matching: identity.parentKey, in: registry)
+    }
+
+    private static func parents(
+        matching key: USBAudioParentKey,
+        in registry: [USBAudioRegistryParent]
+    ) -> [Parent] {
+        let matches = registry.indices.filter { registry[$0].key == key }
+        return matches.isEmpty ? [.legacy(key)] : matches.map(Parent.registry)
+    }
+
+    private static func resolve(
+        parent: Parent,
+        endpoints: [Endpoint],
+        overrideUID: String?
+    ) -> Resolution {
+        let candidates = endpoints.filter { $0.parents == [parent] }.map(\.device)
+        let hasAmbiguousEndpoint = endpoints.contains { $0.parents.count > 1 && $0.parents.contains(parent) }
+        return select(
+            from: candidates, overrideUID: overrideUID, evidence: .usbParentIdentity,
+            hasAmbiguousEndpoint: hasAmbiguousEndpoint
+        )
+    }
+
+    private static func resolveUnscoped(
+        endpoints: [Endpoint],
+        unverified: [AudioDeviceSummary],
+        overrideUID: String?
+    ) -> Resolution {
+        let identified = endpoints.filter { $0.parents.count == 1 }
+        if let overridden = identified.first(where: { $0.device.uid == overrideUID }),
+           let parent = overridden.parents.first {
+            var result = resolve(parent: parent, endpoints: endpoints, overrideUID: overrideUID)
+            result.candidates = identified.map(\.device)
+            return result
+        }
+        if let parent = identified.first?.parents.first,
+           endpoints.allSatisfy({ $0.parents == [parent] }) {
+            return resolve(parent: parent, endpoints: endpoints, overrideUID: nil)
+        }
+        if !endpoints.isEmpty {
+            return Resolution(candidates: identified.map(\.device), issue: .ambiguous)
+        }
+
+        // With no physical group, a legacy name match can select one device
+        // only. Separate name-only endpoints cannot establish common ownership.
+        if let overridden = unverified.first(where: { $0.uid == overrideUID }) {
+            var result = select(from: [overridden], overrideUID: overrideUID, evidence: .nameScoreFallback)
+            result.candidates = unverified
+            return result
+        }
+        if unverified.count > 1 {
+            return Resolution(candidates: unverified, issue: .ambiguous)
+        }
+        return select(from: unverified, overrideUID: nil, evidence: .nameScoreFallback)
+    }
+
+    private static func select(
+        from candidates: [AudioDeviceSummary],
+        overrideUID: String?,
+        evidence: ModuleTopologyEvidence,
+        hasAmbiguousEndpoint: Bool = false
+    ) -> Resolution {
+        let overridden = candidates.first { $0.uid == overrideUID }
+        let inputs = candidates.filter(\.hasInput)
+        let outputs = candidates.filter(\.hasOutput)
+        let capture = overridden?.hasInput == true ? overridden : (inputs.count == 1 ? inputs.first : nil)
+        let playback = overridden?.hasOutput == true ? overridden : (outputs.count == 1 ? outputs.first : nil)
+        let issue: ModuleAudioDiscoveryIssue?
+        switch (capture, playback) {
+        case (.some, .some):
+            issue = nil
+        case _ where hasAmbiguousEndpoint || (capture == nil && inputs.count > 1)
+            || (playback == nil && outputs.count > 1):
+            issue = .ambiguous
+        case (nil, .some):
+            issue = .missingInput
+        case (.some, nil):
+            issue = .missingOutput
+        case (nil, nil):
+            issue = nil
+        }
+
+        return Resolution(
+            captureDevice: capture, playbackDevice: playback, candidates: candidates,
+            evidence: overridden != nil ? .override : (candidates.isEmpty ? nil : evidence), issue: issue
+        )
     }
 }

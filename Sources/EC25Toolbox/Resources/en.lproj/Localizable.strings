@@ -1285,7 +1285,7 @@
 /* Call audio (P6) */
 "settings.group.call_audio" = "Call Audio";
 "settings.callaudio.module_device.title" = "Module Sound Card";
-"settings.callaudio.module_device.help" = "The modem's USB sound card used for calls; auto-detected from USB device names, with a manual override when detection picks the wrong device.";
+"settings.callaudio.module_device.help" = "Auto-detect the modem's USB sound card or select an endpoint to use the input and output on the same sound card.";
 "settings.callaudio.module_device.auto" = "Auto-detect";
 "settings.callaudio.input_device.title" = "Call Microphone";
 "settings.callaudio.input_device.help" = "Choose a physical Mac microphone or System Audio for the call uplink. On a directly connected Mac, System Default automatically falls back to System Audio when no safe physical microphone is available. The modem capture endpoint is always excluded.";
@@ -1295,11 +1295,17 @@
 "settings.callaudio.device.system_audio" = "System Audio";
 "settings.callaudio.device.system_audio.local_only" = "System Audio (This Mac Only)";
 "settings.callaudio.module_status.title" = "Module Sound Card Status";
-"settings.callaudio.module_status.help" = "The detected modem USB sound card; calls are silent while it is missing.";
+"settings.callaudio.module_status.help" = "Call audio needs both an input and an output on the modem's USB sound card.";
 "settings.callaudio.module_status.missing" = "No module sound card detected";
 "settings.callaudio.module_status.missing_voice_capable" = "Not detected (firmware supports USB voice)";
 "settings.callaudio.module_status.missing.help" = "No module sound card was found among system audio devices. Enable USB Audio in Module Configuration and reboot the modem first; changing the USB composition disconnects it for tens of seconds.";
-"settings.callaudio.module_status.found.help" = "Module sound card ready; bidirectional audio links start automatically during calls.";
+"settings.callaudio.module_status.found.help" = "Both USB audio endpoints were detected. Check Link Status during a call to verify both directions.";
+"callaudio.discovery.missing_input" = "Module audio input missing";
+"callaudio.discovery.missing_input.help" = "Check that the modem has an input in Audio MIDI Setup, then reconnect it and try again.";
+"callaudio.discovery.missing_output" = "Module audio output missing";
+"callaudio.discovery.missing_output.help" = "Check that the modem has an output in Audio MIDI Setup, then reconnect it and try again.";
+"callaudio.discovery.ambiguous" = "Module audio device is ambiguous";
+"callaudio.discovery.ambiguous.help" = "The audio endpoints could not be linked to this modem. Connect this modem by itself and try again.";
 "settings.callaudio.link_status.title" = "Link Status";
 "settings.callaudio.link_status.help" = "“Streaming” means both endpoints keep moving frames; signal presence is reported separately.";
 "settings.callaudio.mic_permission" = "Microphone";

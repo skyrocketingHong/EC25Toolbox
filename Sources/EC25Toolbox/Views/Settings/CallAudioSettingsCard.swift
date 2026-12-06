@@ -94,7 +94,7 @@ struct CallAudioSettingsCard: View {
             ) {
                 Text(moduleStatusText)
                     .font(.callout)
-                    .foregroundStyle(moduleDevice == nil ? Color.secondary : Color.primary)
+                    .foregroundStyle(moduleDevice == nil || moduleDiscoveryIssue != nil ? Color.secondary : Color.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.trailing)
                     .help(moduleStatusHelp)
@@ -184,6 +184,10 @@ struct CallAudioSettingsCard: View {
 
     private var moduleDevice: AudioDeviceSummary? {
         store.state.callAudio.moduleDevice
+    }
+
+    private var moduleDiscoveryIssue: ModuleAudioDiscoveryIssue? {
+        store.state.callAudio.moduleDiscoveryIssue
     }
 
     private var systemAudioInputTitleKey: String {
@@ -314,6 +318,9 @@ struct CallAudioSettingsCard: View {
     }
 
     private var moduleStatusText: String {
+        if let moduleDiscoveryIssue {
+            return localized(moduleDiscoveryIssue.localizationKey)
+        }
         if let moduleDevice {
             return moduleDevice.displayName
         }
@@ -325,6 +332,9 @@ struct CallAudioSettingsCard: View {
     }
 
     private var moduleStatusHelp: String {
+        if let moduleDiscoveryIssue {
+            return localized("\(moduleDiscoveryIssue.localizationKey).help")
+        }
         if moduleDevice != nil {
             return localized("settings.callaudio.module_status.found.help")
         }
