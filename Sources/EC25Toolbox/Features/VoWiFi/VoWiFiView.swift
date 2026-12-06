@@ -21,6 +21,7 @@ private enum VoWiFiCategory: String, CaseIterable, Identifiable, SettingsCategor
 }
 
 struct VoWiFiView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var store: ModemStore
     @State private var selectedCategory: VoWiFiCategory = .status
     @State private var enabled = false
@@ -67,9 +68,11 @@ struct VoWiFiView: View {
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    .transition(ContinuityMotion.reveal(reduceMotion: reduceMotion))
                 }
                 statusCard
             }
+            .animation(ContinuityMotion.reflow(reduceMotion: reduceMotion), value: store.state.vowifi.lastError != nil)
         case .identity:
             identityCard
         case .connection:

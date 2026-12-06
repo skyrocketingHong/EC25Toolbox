@@ -109,9 +109,18 @@ struct StatusWindowView: View {
     @EnvironmentObject private var store: ModemStore
     @EnvironmentObject private var coordinator: ModemSessionCoordinator
     @EnvironmentObject private var presentation: WindowPresentationModel
+    @State private var numberHandoff = ContinuityFlight()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         popoverLayout
+            .environment(\.numberHandoff, numberHandoff)
+            .environment(\.parameterRefreshRevision, store.parameterRefreshRevision)
+            .continuityFlight(numberHandoff)
+            .onChange(of: reduceMotion) { _, _ in numberHandoff.cancel() }
+            .onChange(of: coordinator.focusedLiveSession?.id) { _, id in
+                if id != nil { numberHandoff.cancel() }
+            }
             // Recreate the SwiftUI subtree when the user changes language so
             // every native tab title updates in the same transaction.
             .id(store.settings.preferredLanguage ?? "")
@@ -302,12 +311,14 @@ struct AppChrome: View {
 /// binding remains scoped to the popover presentation model.
 struct PopoverPanelTabView: View {
     @Binding var selection: PanelTab
+    @EnvironmentObject private var presentation: WindowPresentationModel
 
     var body: some View {
         TabView(selection: $selection) {
             ForEach(PanelTab.allCases) { tab in
                 Tab(tab.title, systemImage: tab.systemImage, value: tab) {
                     PanelContent(selectedTab: tab)
+                        .continuityNavigation(presentation.popoverArrival)
                         // The information workspace is the third popover
                         // layer. Do not extend its left rail, backgrounds, or
                         // separators behind the native tab strip above it.

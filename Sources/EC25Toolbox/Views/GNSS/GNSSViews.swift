@@ -34,6 +34,7 @@ private enum GNSSCategory: String, CaseIterable, Identifiable, SettingsCategoryI
 /// raw fix metrics. Position data never leaves the Mac — the map tiles are
 /// the only network-bound content and they carry no coordinates.
 struct GNSSView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var store: ModemStore
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var visibleSpan: MKCoordinateSpan?
@@ -69,9 +70,12 @@ struct GNSSView: View {
         switch selectedCategory {
         case .status:
             VStack(spacing: 14) {
-                if capability != .supported { capabilityCard }
+                if capability != .supported {
+                    capabilityCard.transition(ContinuityMotion.reveal(reduceMotion: reduceMotion))
+                }
                 statusCard
             }
+            .animation(ContinuityMotion.reflow(reduceMotion: reduceMotion), value: capability == .supported)
         case .map:
             mapCard
         case .details:

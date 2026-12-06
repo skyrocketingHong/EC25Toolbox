@@ -10,6 +10,11 @@ private enum ESTKDownloadMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+private enum ESTKRenameFocus: Hashable {
+    case editor
+    case menu(String)
+}
+
 private enum ESTKCategory: String, CaseIterable, Identifiable, SettingsCategoryItem {
     case profiles
     case download
@@ -35,6 +40,8 @@ private enum ESTKCategory: String, CaseIterable, Identifiable, SettingsCategoryI
 /// Native eSTK/eUICC profile manager backed by lpac over the modem's APDU channel.
 struct ESTKView: View {
     @EnvironmentObject private var store: ModemStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var renameFocus: ESTKRenameFocus?
 
     @State private var selectedCategory: ESTKCategory = .profiles
     @State private var activationCode = ""
@@ -48,6 +55,7 @@ struct ESTKView: View {
     @State private var defaultSMDPAddress = ""
     @State private var renamingProfile: ESTKProfile?
     @State private var nickname = ""
+    @State private var renameFlight = ContinuityFlight()
     @State private var pendingProfileDeletion: ESTKProfile?
     @State private var pendingNotificationDeletion: ESTKNotification?
     @State private var pendingDeleteAllNotifications = false
@@ -100,6 +108,8 @@ struct ESTKView: View {
         } content: {
             categoryContent
         }
+        .continuityFlight(renameFlight)
+        .onChange(of: reduceMotion) { _, _ in renameFlight.cancel() }
         .task {
             loadSettingsIfNeeded()
             if store.state.connected,
@@ -131,6 +141,7 @@ struct ESTKView: View {
                 if store.state.estk.chipInfo != nil {
                     if let renamingProfile {
                         renameCard(profile: renamingProfile)
+                            .transition(ContinuityMotion.reveal(duration: 0.30, reduceMotion: reduceMotion))
                     }
                     profilesCard
                 } else {
@@ -242,18 +253,22 @@ struct ESTKView: View {
                     .buttonStyle(.bordered)
                     .help(localized("estk.download.qr_image"))
                 }
+                .transition(ContinuityMotion.reveal(duration: 0.19, reduceMotion: reduceMotion))
                 if let activationImportError {
                     Text(activationImportError)
                         .font(.caption2)
                         .foregroundStyle(.red)
+                        .transition(ContinuityMotion.reveal(duration: 0.19, reduceMotion: reduceMotion))
                 }
             } else {
                 TextField(localized("estk.download.smdp"), text: $smdpAddress)
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.large)
+                    .transition(ContinuityMotion.reveal(duration: 0.19, reduceMotion: reduceMotion))
                 SecureField(localized("estk.download.matching_id"), text: $matchingID)
                     .textFieldStyle(.roundedBorder)
                     .privacySensitive()
+                    .transition(ContinuityMotion.reveal(duration: 0.19, reduceMotion: reduceMotion))
             }
 
             SecureField(localized("estk.download.confirmation_code"), text: $confirmationCode)
@@ -279,6 +294,7 @@ struct ESTKView: View {
                 .disabled(store.state.busy || !downloadReady)
             }
         }
+        .animation(ContinuityMotion.reflow(0.19, reduceMotion: reduceMotion), value: downloadMode)
         .fileImporter(isPresented: $importingActivationCode, allowedContentTypes: [.image]) { result in
             do {
                 activationCode = try activationCodeFromImage(at: result.get())
@@ -290,29 +306,56 @@ struct ESTKView: View {
     }
 
     private func renameCard(profile: ESTKProfile) -> some View {
-        MacSettingsContentGroup("estk.profile.rename.title") {
-            Text(localizedFormat("estk.profile.rename.target", profile.displayName))
+        let token = "\u{FFF0}"
+        let parts = localizedFormat("estk.profile.rename.target", token).components(separatedBy: token)
+        let prefix = parts.first ?? ""
+        let suffix = parts.dropFirst().joined()
+        let titleID = "editor:\(profile.id)"
+        let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        let prefixWidth = (prefix as NSString).size(withAttributes: [.font: font]).width
+        let titleWidth = (profile.displayName as NSString).size(withAttributes: [.font: font]).width
+
+        return MacSettingsContentGroup("estk.profile.rename.title") {
+            let name = Text(profile.displayName).foregroundColor(renameFlight.hides(titleID) ? .clear : .secondary)
+            Text("\(Text(verbatim: prefix))\(name)\(Text(verbatim: suffix))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .continuityFrame(titleID, flight: renameFlight, leadingInset: prefixWidth, textWidth: titleWidth)
 
             HStack(spacing: 8) {
                 TextField(localized("estk.profile.rename.placeholder"), text: $nickname)
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.large)
+                    .focused($renameFocus, equals: .editor)
                 Button(localized("estk.profile.rename.action")) {
                     store.renameESTKProfile(profile, nickname: nickname)
-                    renamingProfile = nil
-                    nickname = ""
+                    dismissRename(profile)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(store.state.busy || trimmed(nickname).isEmpty)
                 Button(localized("estk.action.cancel")) {
-                    renamingProfile = nil
-                    nickname = ""
+                    dismissRename(profile)
                 }
                 .buttonStyle(.bordered)
             }
         }
+        .onChange(of: profile.id, initial: true) { _, _ in renameFocus = .editor }
+    }
+
+    private func dismissRename(_ profile: ESTKProfile) {
+        beginRenameFlight(profile, opening: false)
+        withAnimation(ContinuityMotion.reflow(0.19, reduceMotion: reduceMotion)) { renamingProfile = nil }
+        nickname = ""
+        renameFocus = .menu(profile.id)
+    }
+
+    private func beginRenameFlight(_ profile: ESTKProfile, opening: Bool) {
+        let row = "profile:\(profile.id)"
+        let editor = "editor:\(profile.id)"
+        let title = opening ? Text(profile.displayName).font(.caption).foregroundColor(.secondary) :
+            Text(profile.displayName).font(.subheadline.weight(.semibold))
+        renameFlight.begin(source: opening ? row : editor, destination: opening ? editor : row,
+                           drawing: .text(title), duration: 0.30, reduceMotion: reduceMotion)
     }
 
     private func chipCard(_ chipInfo: ESTKChipInfo) -> some View {
@@ -407,24 +450,32 @@ struct ESTKView: View {
             if store.state.estk.profiles.isEmpty {
                 EmptyState(title: "estk.profiles.empty.title", subtitle: "estk.profiles.empty.description", systemImage: "simcard")
                     .frame(height: 110)
+                    .transition(ContinuityMotion.reveal(reduceMotion: reduceMotion))
             } else {
                 VStack(spacing: 0) {
                     ForEach(store.state.estk.profiles.enumerated(), id: \.element.id) { index, profile in
-                        ESTKProfileRow(profile: profile) {
-                            store.setESTKProfileEnabled(profile, enabled: !profile.isEnabled)
-                        } onRename: {
-                            nickname = profile.profileNickname ?? profile.profileName
-                            renamingProfile = profile
-                        } onDelete: {
-                            pendingProfileDeletion = profile
+                        VStack(spacing: 0) {
+                            ESTKProfileRow(profile: profile, renameFlight: renameFlight, renameFocus: $renameFocus) {
+                                store.setESTKProfileEnabled(profile, enabled: !profile.isEnabled)
+                            } onRename: {
+                                nickname = profile.profileNickname ?? profile.profileName
+                                beginRenameFlight(profile, opening: true)
+                                withAnimation(ContinuityMotion.reflow(0.19, reduceMotion: reduceMotion)) {
+                                    renamingProfile = profile
+                                }
+                            } onDelete: {
+                                pendingProfileDeletion = profile
+                            }
+                            if index < store.state.estk.profiles.count - 1 {
+                                Divider().opacity(0.45)
+                            }
                         }
-                        if index < store.state.estk.profiles.count - 1 {
-                            Divider().opacity(0.45)
-                        }
+                        .transition(ContinuityMotion.reveal(reduceMotion: reduceMotion))
                     }
                 }
             }
         }
+        .animation(ContinuityMotion.reflow(reduceMotion: reduceMotion), value: store.state.estk.profiles.map(\.id))
     }
 
     private var notificationsCard: some View {
@@ -435,6 +486,7 @@ struct ESTKView: View {
                 Text(localized("estk.notifications.empty"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .transition(ContinuityMotion.reveal(reduceMotion: reduceMotion))
             } else {
                 VStack(spacing: 8) {
                     HStack {
@@ -471,10 +523,12 @@ struct ESTKView: View {
                         } onDelete: {
                             pendingNotificationDeletion = notification
                         }
+                        .transition(ContinuityMotion.reveal(reduceMotion: reduceMotion))
                     }
                 }
             }
         }
+        .animation(ContinuityMotion.reflow(reduceMotion: reduceMotion), value: store.state.estk.notifications.map(\.id))
     }
 
     private func advancedInfoCard(_ chipInfo: ESTKChipInfo) -> some View {
@@ -911,6 +965,8 @@ private struct ESTKMemoryResetAlert: ViewModifier {
 private struct ESTKProfileRow: View {
     @EnvironmentObject private var store: ModemStore
     var profile: ESTKProfile
+    var renameFlight: ContinuityFlight
+    @FocusState.Binding var renameFocus: ESTKRenameFocus?
     var onToggle: () -> Void
     var onRename: () -> Void
     var onDelete: () -> Void
@@ -944,6 +1000,8 @@ private struct ESTKProfileRow: View {
                 Text(profile.displayName)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
+                    .opacity(renameFlight.hides("profile:\(profile.id)") ? 0 : 1)
+                    .continuityFrame("profile:\(profile.id)", flight: renameFlight)
                     .help(localizedFormat("common.full_value_help", profile.displayName))
                 HStack(spacing: 6) {
                     Text(localized(profile.stateLocalizationKey))
@@ -991,6 +1049,7 @@ private struct ESTKProfileRow: View {
                     .frame(width: 24, height: 24)
             }
             .menuStyle(.borderlessButton)
+            .focused($renameFocus, equals: .menu(profile.id))
             .disabled(store.state.busy)
             .help(localized("estk.profile.actions"))
         }

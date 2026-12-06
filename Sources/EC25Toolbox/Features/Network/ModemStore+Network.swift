@@ -8,7 +8,7 @@ extension ModemStore {
     /// plug/unplug, wake, or re-enumeration, and never duplicates anything.
     func refreshNetworkStatus() {
         runRefresh {
-            await self.refreshNetworkStatusImpl()
+            await self.refreshNetworkStatusImpl(explicitRefresh: true)
         }
     }
 
@@ -24,11 +24,12 @@ extension ModemStore {
     }
 
     /// Snapshot helper shared by the user action and the general refresh flow.
-    func refreshNetworkStatusImpl() async {
+    func refreshNetworkStatusImpl(explicitRefresh: Bool = false) async {
         var status = await currentModuleNetworkStatus()
         status.defaultPath = state.network.defaultPath
         status.traffic = state.network.traffic
         status.lastSession = state.network.lastSession
+        if explicitRefresh { noteExplicitParameterRefresh() }
         state.network = status
         syncTrafficSampling(nic: status.nic)
         refreshExitFacts()

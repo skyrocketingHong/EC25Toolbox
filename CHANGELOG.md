@@ -4,6 +4,13 @@ English | [简体中文](./CHANGELOG_ZH.md)
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## 27.2
+
+### Changed
+
+- Added continuous transitions to navigation, contacts, message threads, call controls, and settings on both macOS surfaces. Search and list updates reuse row identities, and app-controlled transitions adapt to Reduce Motion.
+- Preserved parameter cells when a manual refresh moves a field between the compact grid and a full-width row.
+
 ## 27.1.2
 
 ### Fixed

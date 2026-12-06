@@ -3,8 +3,17 @@ import SwiftUI
 /// AT command terminal with quick command shortcuts.
 struct TerminalView: View {
     @EnvironmentObject private var store: ModemStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var quickFocus: QuickFocus?
     @State private var command = ""
     @State private var showQuickCommands = false
+    @State private var quickRowsRevealed = false
+    @State private var keyboardOpenedPicker = false
+
+    private enum QuickFocus: Hashable {
+        case trigger
+        case command(String)
+    }
 
     private let quickCommands: [TerminalQuickCommand] = [
         .init(command: "AT", description: "terminal.quick.at"),
@@ -76,6 +85,8 @@ struct TerminalView: View {
                         .disabled(store.state.busy || trimmed(command).isEmpty)
 
                         Button {
+                            quickRowsRevealed = false
+                            keyboardOpenedPicker = ContinuityMotion.keyboardTriggered
                             showQuickCommands.toggle()
                         } label: {
                             HStack(spacing: 5) {
@@ -88,6 +99,7 @@ struct TerminalView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.regular)
                         .help(localized("terminal.quick_commands.help"))
+                        .focused($quickFocus, equals: .trigger)
                         .disabled(store.state.busy)
                         .popover(isPresented: $showQuickCommands, arrowEdge: .bottom) {
                             quickCommandPicker
@@ -108,7 +120,8 @@ struct TerminalView: View {
     }
 
     private var quickCommandPicker: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let slide: CGFloat = reduceMotion ? 0 : 6
+        return VStack(alignment: .leading, spacing: 0) {
             Text(localized("terminal.quick_commands.title"))
                 .font(.headline.weight(.semibold))
                 .padding(.horizontal, 12)
@@ -118,9 +131,14 @@ struct TerminalView: View {
 
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(quickCommands) { item in
+                    ForEach(quickCommands.enumerated(), id: \.element.id) { index, item in
+                        let progress: CGFloat = quickRowsRevealed ? 1 : 0
+                        let delay = (keyboardOpenedPicker ? 0.075 : 0.115) + Double(min(index, 8)) * 0.025
+                        let animation = reduceMotion ? ContinuityMotion.fade :
+                            ContinuityMotion.expand(keyboardOpenedPicker ? 0.045 : 0.055).delay(delay)
                         Button {
                             showQuickCommands = false
+                            if keyboardOpenedPicker { quickFocus = .trigger }
                             command = item.command
                             sendCommand()
                         } label: {
@@ -136,9 +154,14 @@ struct TerminalView: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .visualEffect { effect, _ in
+                                effect.offset(y: (1 - progress) * slide).opacity(Double(progress))
+                            }
+                            .animation(animation, value: quickRowsRevealed)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .focused($quickFocus, equals: .command(item.id))
 
                         if item.id != quickCommands.last?.id {
                             Divider().padding(.leading, 12)
@@ -149,6 +172,15 @@ struct TerminalView: View {
             .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
         }
         .frame(width: 340, height: 430)
+        .task {
+            if keyboardOpenedPicker, let first = quickCommands.first { quickFocus = .command(first.id) }
+            await Task.yield()
+            if !Task.isCancelled { quickRowsRevealed = true }
+        }
+        .onExitCommand {
+            showQuickCommands = false
+            quickFocus = .trigger
+        }
     }
 }
 

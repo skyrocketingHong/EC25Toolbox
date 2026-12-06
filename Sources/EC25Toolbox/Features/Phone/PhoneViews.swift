@@ -26,6 +26,8 @@ private enum PhoneCategory: String, CaseIterable, Identifiable, SettingsCategory
 
 /// Voice-call page for dialing and reviewing the local call event log.
 struct PhoneView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.numberHandoff) private var numberHandoff
     @EnvironmentObject private var store: ModemStore
     @EnvironmentObject private var contactStore: ContactStore
     @EnvironmentObject private var presentation: WindowPresentationModel
@@ -33,6 +35,10 @@ struct PhoneView: View {
     @State private var selectedCategory: PhoneCategory = .dialer
     @State private var number = ""
     @State private var historyQuery = ""
+    @State private var requestNumberFocus = false
+    @FocusState private var numberFocused: Bool
+
+    static let numberFieldFont = Font.system(size: 30, weight: .semibold, design: .rounded)
 
     private var filteredCallLog: [CallEvent] {
         let needle = historyQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -100,6 +106,7 @@ struct PhoneView: View {
         guard let pending = presentation.pendingDialNumber else { return }
         presentation.pendingDialNumber = nil
         number = pending
+        requestNumberFocus = true
         selectedCategory = .dialer
     }
 
@@ -153,14 +160,34 @@ struct PhoneView: View {
     /// surfaces stay full-width so their leading and trailing edges match the
     /// category introduction card and the other information cards below it.
     private var dialPad: some View {
-        VStack(spacing: 16) {
+        let destination = "phone-number:\(number)"
+        return VStack(spacing: 16) {
             TextField(localized("phone.number.placeholder"), text: $number)
                 .textFieldStyle(.plain)
-                .font(.system(size: 30, weight: .semibold, design: .rounded))
+                .font(Self.numberFieldFont)
                 .multilineTextAlignment(.center)
                 .lineLimit(1)
                 .minimumScaleFactor(0.62)
                 .frame(height: 52)
+                .foregroundStyle(numberHandoff?.hides(destination) == true ? Color.clear : Color.primary)
+                .overlay {
+                    if numberHandoff?.item?.destination == destination {
+                        Text(number).font(Self.numberFieldFont).lineLimit(1).minimumScaleFactor(0.62)
+                            .continuityFrame(destination, flight: numberHandoff)
+                            .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
+                .focused($numberFocused)
+                .onChange(of: requestNumberFocus, initial: true) { _, requested in
+                    if requested {
+                        numberFocused = true
+                        requestNumberFocus = false
+                    }
+                }
+                .onChange(of: number) { _, number in
+                    if numberHandoff?.item?.destination.hasPrefix("phone-number:") == true,
+                       numberHandoff?.item?.destination != "phone-number:\(number)" { numberHandoff?.cancel() }
+                }
                 .textSelection(.enabled)
                 .help(localized("phone.number.help"))
                 .onSubmit { store.dial(number: number) }
@@ -427,16 +454,19 @@ struct PhoneView: View {
                 if filteredCallLog.isEmpty {
                     SearchNoResultsState()
                         .frame(maxWidth: .infinity, minHeight: 300)
+                        .transition(ContinuityMotion.reveal(duration: 0.17, reduceMotion: reduceMotion))
                 } else {
                     MacSettingsContentCard {
                         VStack(spacing: 12) {
                             ForEach(filteredCallLog) { event in
                                 CallEventRow(event: event, contact: contactStore.contact(forNumber: event.detail))
+                                    .transition(ContinuityMotion.reveal(duration: 0.17, reduceMotion: reduceMotion))
                             }
                         }
                     }
                 }
             }
+            .animation(ContinuityMotion.reflow(0.17, reduceMotion: reduceMotion), value: historyQuery)
             .surfaceSearch(text: $historyQuery, promptKey: "phone.history.search_placeholder")
         }
     }

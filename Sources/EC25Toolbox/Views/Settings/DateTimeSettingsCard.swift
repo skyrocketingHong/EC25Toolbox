@@ -8,6 +8,7 @@ import SwiftUI
 /// value can never blank the UI.
 struct DateTimeSettingsCard: View {
     @EnvironmentObject private var store: ModemStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var draftFull = ""
     @State private var draftDateOnly = ""
@@ -31,9 +32,12 @@ struct DateTimeSettingsCard: View {
             displayGroup
             if preferences.mode == .custom {
                 patternGroup
+                    .transition(ContinuityMotion.reveal(duration: 0.19, reduceMotion: reduceMotion))
             }
             previewGroup
         }
+        .animation(ContinuityMotion.reflow(0.19, reduceMotion: reduceMotion), value: preferences.mode)
+        .animation(ContinuityMotion.reflow(0.19, reduceMotion: reduceMotion), value: preferences.zonePolicy)
         .onAppear(perform: syncDrafts)
         .onChange(of: store.settings.dateTimeDisplay) { _, _ in
             syncDrafts()
@@ -84,6 +88,7 @@ struct DateTimeSettingsCard: View {
 
             if preferences.zonePolicy == .custom {
                 MacSettingsDivider()
+                    .transition(ContinuityMotion.reveal(duration: 0.19, reduceMotion: reduceMotion))
 
                 MacSettingsRow(
                     title: "settings.datetime.timezone.title",
@@ -110,6 +115,7 @@ struct DateTimeSettingsCard: View {
                         }
                     }
                 }
+                .transition(ContinuityMotion.reveal(duration: 0.19, reduceMotion: reduceMotion))
             }
         }
     }

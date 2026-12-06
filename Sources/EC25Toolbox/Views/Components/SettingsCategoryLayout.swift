@@ -37,7 +37,14 @@ struct SettingsCategoryLayout<Category: SettingsCategoryItem, Header: View, Cont
     @ViewBuilder var content: Content
 
     @Environment(\.presentationSurface) private var surface
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.navigationArrival) private var primaryArrival
     @EnvironmentObject private var presentation: WindowPresentationModel
+    @State private var railKeyboard = false
+    @State private var railOrigin: String?
+    @State private var railFrames: [String: CGRect] = [:]
+    @Namespace private var railSpace
+    @State private var detailArrival = NavigationArrival()
 
     init(
         categories: [Category],
@@ -67,7 +74,7 @@ struct SettingsCategoryLayout<Category: SettingsCategoryItem, Header: View, Cont
                   let match = categories.first(where: { $0.rawValue == route.category })
             else { return }
             presentation.pendingCategoryRoute = nil
-            selection = match
+            selectCategory(match)
         }
     }
 
@@ -82,6 +89,8 @@ struct SettingsCategoryLayout<Category: SettingsCategoryItem, Header: View, Cont
                 Divider().opacity(0.55)
 
                 detail(spacing: compactSidebar ? 14 : 18, padding: compactSidebar ? 14 : 18, maxWidth: nil)
+                    .continuityArrival(selection.rawValue, from: -10, duration: railKeyboard ? 0.20 : 0.29)
+                    .clipped()
             }
         }
     }
@@ -91,7 +100,7 @@ struct SettingsCategoryLayout<Category: SettingsCategoryItem, Header: View, Cont
     /// Liquid Glass capsule while the enclosing NavigationSplitView scopes its
     /// titlebar geometry to the right-hand detail column.
     private var windowBody: some View {
-        TabView(selection: $selection) {
+        TabView(selection: Binding(get: { selection }, set: selectCategory)) {
             ForEach(categories) { category in
                 Tab(
                     localized(category.tabTitle),
@@ -109,29 +118,91 @@ struct SettingsCategoryLayout<Category: SettingsCategoryItem, Header: View, Cont
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
+    private func selectCategory(_ category: Category) {
+        guard category != selection else { return }
+        let start = categories.firstIndex(of: selection) ?? 0
+        let end = categories.firstIndex(of: category) ?? 0
+        detailArrival.select(from: end < start)
+        selection = category
+    }
+
     /// Selected peer category workspace, centered at a readable width.
     private var windowDetail: some View {
         // Keep a compact but positive separation below the native capsule.
         // Negative offsets place the first section under the tab's hit region
         // on some window/safe-area geometries and cause visible text overlap.
-        detail(spacing: 10, padding: 24, topPadding: 12, maxWidth: 860)
+        let isCategorySelection = detailArrival.requestedAt.map { time in
+            primaryArrival.requestedAt.map { time > $0 } ?? true
+        } ?? false
+        return detail(spacing: 10, padding: 24, topPadding: 12, maxWidth: 860)
+            .continuityNavigation(isCategorySelection ? detailArrival : primaryArrival)
     }
 
-    /// Left category rail for the popover surface.
+    /// The capsule and label colors use the same rendered rectangle. Button
+    /// hit regions and selection traits stay on their original rows.
     private func rail(compact: Bool) -> some View {
-        ScrollView {
-            VStack(spacing: 5) {
-                ForEach(categories) { category in
-                    SettingsSidebarButton(
-                        title: category.title,
-                        systemImage: category.systemImage,
-                        isSelected: selection == category,
-                        compact: compact
-                    ) {
-                        selection = category
+        let target = railFrames[selection.rawValue] ?? .zero
+        let space = railSpace
+        let duration = railKeyboard ? 0.21 : 0.29
+        return ScrollView {
+            KeyframeAnimator(initialValue: CategoryRailEdges(target), trigger: selection.rawValue) { frame in
+                let marker = frame.hasBounds ? frame.rect(in: target) : target
+                VStack(spacing: 5) {
+                    ForEach(categories) { category in
+                        let selected = selection == category
+                        let row = railFrames[category.rawValue]
+                        let covered = row.map { marker.contains(CGPoint(x: $0.midX, y: $0.midY)) } ?? selected
+                        SettingsSidebarButton(
+                            title: category.title,
+                            systemImage: category.systemImage,
+                            isSelected: selected,
+                            compact: compact,
+                            drawsSelection: reduceMotion || target.isEmpty,
+                            showsSelectedForeground: reduceMotion || target.isEmpty ? selected : covered
+                        ) {
+                            railOrigin = selection.rawValue
+                            railKeyboard = ContinuityMotion.keyboardTriggered
+                            selection = category
+                        }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { rect in
+                            railFrames[category.rawValue] = rect
+                        }
                     }
                 }
+                .coordinateSpace(name: railSpace)
+                .background(alignment: .topLeading) {
+                    if !reduceMotion && !target.isEmpty {
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .fill(Color(nsColor: .selectedContentBackgroundColor))
+                            .frame(width: marker.width, height: marker.height)
+                            .position(x: marker.midX, y: marker.midY)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+            } keyframes: { frame in
+                let current = frame.hasBounds ? frame : CategoryRailEdges(railOrigin.flatMap { railFrames[$0] } ?? target)
+                let movingDown = target.midY > (current.top + current.bottom) / 2
+                let lead = duration * 0.16
+                let early = 0.001
+                KeyframeTrack(\.top) {
+                    MoveKeyframe(current.top)
+                    LinearKeyframe(current.top, duration: movingDown ? lead : early)
+                    LinearKeyframe(target.minY, duration: duration - lead - early, timingCurve: .easeInOut)
+                    LinearKeyframe(target.minY, duration: movingDown ? early : lead)
+                }
+                KeyframeTrack(\.bottom) {
+                    MoveKeyframe(current.bottom)
+                    LinearKeyframe(current.bottom, duration: movingDown ? early : lead)
+                    LinearKeyframe(target.maxY, duration: duration - lead - early, timingCurve: .easeInOut)
+                    LinearKeyframe(target.maxY, duration: movingDown ? lead : early)
+                }
+                KeyframeTrack(\.widthScale) {
+                    LinearKeyframe(0.85, duration: duration * 0.5, timingCurve: .easeInOut)
+                    LinearKeyframe(1, duration: duration * 0.5, timingCurve: .easeInOut)
+                }
             }
+            .id(compact)
             .padding(.horizontal, compact ? 7 : 9)
             .padding(.vertical, 10)
             .frame(maxHeight: .infinity, alignment: .top)
@@ -162,12 +233,31 @@ struct SettingsCategoryLayout<Category: SettingsCategoryItem, Header: View, Cont
     }
 }
 
+private struct CategoryRailEdges {
+    var top: CGFloat
+    var bottom: CGFloat
+    var widthScale: CGFloat = 1
+    var hasBounds: Bool { bottom > top }
+
+    init(_ rect: CGRect) {
+        top = rect.minY
+        bottom = rect.maxY
+    }
+
+    func rect(in target: CGRect) -> CGRect {
+        let width = max(0, target.width * widthScale)
+        return CGRect(x: target.midX - width / 2, y: top, width: width, height: max(0, bottom - top))
+    }
+}
+
 /// Responsive category button shared by Settings-style sidebars.
 private struct SettingsSidebarButton: View {
     var title: String
     var systemImage: String
     var isSelected: Bool
     var compact: Bool
+    var drawsSelection: Bool
+    var showsSelectedForeground: Bool
     var action: () -> Void
 
     var body: some View {
@@ -195,14 +285,15 @@ private struct SettingsSidebarButton: View {
         // the raw accent color inherited through TabView. The latter becomes
         // overly bright when sampled by Liquid Glass in dark appearance.
         .foregroundStyle(
-            isSelected
+            showsSelectedForeground
                 ? Color(nsColor: .alternateSelectedControlTextColor)
                 : Color.primary.opacity(0.78)
         )
         .background(
-            isSelected ? Color(nsColor: .selectedContentBackgroundColor) : Color.clear,
+            isSelected && drawsSelection ? Color(nsColor: .selectedContentBackgroundColor) : Color.clear,
             in: RoundedRectangle(cornerRadius: 11, style: .continuous)
         )
+        .animation(drawsSelection ? ContinuityMotion.fade : nil, value: isSelected)
         .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
         .help(localized(title))
         .accessibilityLabel(localized(title))

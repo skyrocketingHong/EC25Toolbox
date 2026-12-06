@@ -24,6 +24,11 @@ private enum NetworkCategory: String, CaseIterable, Identifiable, SettingsCatego
 /// Exit policy, live diagnostics, and traffic charts land here in later phases.
 struct NetworkView: View {
     @EnvironmentObject private var store: ModemStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AccessibilityFocusState private var serviceStatusFocused: Bool
+    @FocusState private var serviceToggleFocused: Bool
+    @State private var serviceRequested = false
+    @State private var serviceRequestedWithKeyboard = false
     @State private var selectedCategory: NetworkCategory = .interface
 
     private var network: ModemNetworkStatus { store.state.network }
@@ -145,6 +150,7 @@ struct NetworkView: View {
                     columnCount: 2,
                     showsCellBackground: false
                 )
+                .transition(ContinuityMotion.reveal(duration: 0.30, reduceMotion: reduceMotion))
 
                 HStack(spacing: 8) {
                     Label(
@@ -153,6 +159,7 @@ struct NetworkView: View {
                     )
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(service.enabled ? .green : .secondary)
+                    .accessibilityFocused($serviceStatusFocused)
                     if !service.usesDHCP {
                         Text(localized("network.note.manual_ipv4"))
                             .font(.caption2)
@@ -170,14 +177,19 @@ struct NetworkView: View {
                     }
                     .controlSize(.small)
                     .disabled(store.state.busy)
+                    .focused($serviceToggleFocused)
                 }
+                .transition(ContinuityMotion.reveal(duration: 0.30, reduceMotion: reduceMotion))
             } else {
                 EmptyState(
                     title: "network.empty.no_service.title",
                     subtitle: "network.empty.no_service.subtitle",
                     systemImage: "plus.rectangle.on.folder"
                 )
+                .transition(ContinuityMotion.reveal(duration: 0.30, reduceMotion: reduceMotion))
                 Button {
+                    serviceRequested = true
+                    serviceRequestedWithKeyboard = ContinuityMotion.keyboardTriggered
                     store.configureModuleNetworkService()
                 } label: {
                     Label(localized("network.action.configure"), systemImage: "wand.and.stars")
@@ -186,7 +198,18 @@ struct NetworkView: View {
                 .controlSize(.small)
                 .disabled(store.state.busy)
                 .help(localized("network.action.configure.help"))
+                .transition(ContinuityMotion.reveal(duration: 0.30, reduceMotion: reduceMotion))
             }
+        }
+        .animation(reduceMotion ? nil : ContinuityMotion.expand(0.30), value: network.service != nil)
+        .onChange(of: network.service != nil) { _, exists in
+            if exists && serviceRequested { serviceStatusFocused = true }
+        }
+        .onChange(of: store.state.busy) { _, busy in
+            guard !busy, serviceRequested else { return }
+            if network.service != nil && serviceRequestedWithKeyboard { serviceToggleFocused = true }
+            serviceRequested = false
+            serviceRequestedWithKeyboard = false
         }
     }
 

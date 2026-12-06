@@ -47,10 +47,13 @@ struct SMSView: View {
     @EnvironmentObject private var conversationsModel: SMSConversationProjectionModel
     @EnvironmentObject private var presentation: WindowPresentationModel
     @Environment(\.presentationSurface) private var surface
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var activeSender: String?
     @State private var draftTo = ""
     @State private var draftBody = ""
     @State private var searchQuery = ""
+    @State private var titleFlight = ContinuityFlight()
+    @State private var composeRevision = 0
 
     private var conversations: [Conversation] {
         conversationsModel.conversations
@@ -80,6 +83,8 @@ struct SMSView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .continuityFlight(titleFlight)
+        .onChange(of: reduceMotion) { _, _ in titleFlight.cancel() }
         .onAppear(perform: selectInitialConversation)
         .onChange(of: conversations.map(\.id)) { _, _ in
             keepSelectionValid()
@@ -107,36 +112,41 @@ struct SMSView: View {
     private func consumePendingRecipient() {
         guard let recipient = presentation.pendingSMSRecipient else { return }
         presentation.pendingSMSRecipient = nil
+        titleFlight.cancel()
         draftTo = recipient
         draftBody = ""
         activeSender = ""
+        composeRevision += 1
     }
 
     private var conversationSidebar: some View {
-        Group {
+        let results = filteredConversations
+        return Group {
             if conversations.isEmpty {
                 EmptyState(title: "sms.empty.title", subtitle: "sms.empty.description", systemImage: "message")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(12)
             } else {
-                if filteredConversations.isEmpty {
-                    SearchNoResultsState()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List(selection: selectedConversation) {
-                        ForEach(filteredConversations) { conversation in
-                            ConversationRow(conversation: conversation)
-                                .tag(conversation.key)
-                        }
+                List(selection: selectedConversation) {
+                    ForEach(results) { conversation in
+                        ConversationRow(conversation: conversation, flight: titleFlight)
+                            .tag(conversation.key)
+                            .transition(ContinuityMotion.reveal(duration: 0.16, reduceMotion: reduceMotion))
                     }
-                    .listStyle(.sidebar)
-                    // Messages keeps its conversation rows close to the
-                    // sidebar edges; the native List otherwise adds a second
-                    // horizontal content margin inside this already-bounded
-                    // column.
-                    .contentMargins(.horizontal, 2, for: .scrollContent)
-                    .scrollContentBackground(.hidden)
                 }
+                .listStyle(.sidebar)
+                .contentMargins(.horizontal, 2, for: .scrollContent)
+                .scrollContentBackground(.hidden)
+                .animation(ContinuityMotion.reflow(reduceMotion: reduceMotion), value: conversations.map(\.id))
+                .animation(ContinuityMotion.reflow(0.16, reduceMotion: reduceMotion), value: searchQuery)
+                .overlay {
+                    if results.isEmpty {
+                        SearchNoResultsState()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .transition(ContinuityMotion.reveal(duration: 0.16, reduceMotion: reduceMotion))
+                    }
+                }
+                .animation(ContinuityMotion.fade, value: results.isEmpty)
             }
         }
         .safeAreaBar(edge: .top, spacing: 0) {
@@ -153,6 +163,8 @@ struct SMSView: View {
 
             Button(action: beginNewMessage) {
                 Image(systemName: "square.and.pencil")
+                    .opacity(titleFlight.hides("new-message-button") ? 0 : 1)
+                    .continuityFrame("new-message-button", flight: titleFlight)
                     .frame(width: 20, height: 20)
             }
             .buttonStyle(.borderless)
@@ -188,9 +200,14 @@ struct SMSView: View {
     }
 
     private func beginNewMessage() {
+        if activeSender != "" {
+            titleFlight.begin(source: "new-message-button", destination: "new-message-icon",
+                              drawing: .symbol("square.and.pencil"), duration: 0.26, reduceMotion: reduceMotion)
+        }
         draftTo = ""
         draftBody = ""
-        activeSender = ""
+        withAnimation(ContinuityMotion.reflow(0.19, reduceMotion: reduceMotion)) { activeSender = "" }
+        composeRevision += 1
     }
 
     @ViewBuilder
@@ -200,7 +217,9 @@ struct SMSView: View {
                 sender: sender,
                 conversation: conversations.first { $0.key == sender },
                 draftTo: $draftTo,
-                draftBody: $draftBody
+                draftBody: $draftBody,
+                flight: titleFlight,
+                composeRevision: composeRevision
             )
         } else {
             EmptyState(
@@ -217,10 +236,20 @@ struct SMSView: View {
             activeSender
         } set: { newValue in
             guard let sender = newValue else {
+                titleFlight.cancel()
                 activeSender = nil
                 return
             }
-            activeSender = sender
+            if activeSender != sender {
+                if sender == localized(sender) {
+                    let title = Text(sender).font(.headline.weight(.semibold))
+                    titleFlight.begin(source: "conversation:\(sender)", destination: "thread:\(sender)",
+                                      drawing: .text(title), duration: 0.26, reduceMotion: reduceMotion)
+                } else {
+                    titleFlight.cancel()
+                }
+                activeSender = sender
+            }
             draftTo = sender
             if conversations.first(where: { $0.key == sender })?.unread ?? 0 > 0 {
                 store.markConversationRead(sender: sender)
@@ -253,6 +282,7 @@ struct SMSView: View {
 
 struct ConversationRow: View {
     var conversation: Conversation
+    var flight: ContinuityFlight
 
     var body: some View {
         HStack(spacing: 9) {
@@ -270,6 +300,8 @@ struct ConversationRow: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .foregroundStyle(flight.hides("conversation:\(conversation.key)") ? Color.clear : Color.primary)
+                    .continuityFrame("conversation:\(conversation.key)", flight: flight)
                     .textSelection(.enabled)
                     .help(localizedFormat("common.full_value_help", localized(conversation.key)))
 
@@ -308,10 +340,16 @@ struct ConversationRow: View {
 
 struct ThreadView: View {
     @EnvironmentObject private var store: ModemStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.numberHandoff) private var numberHandoff
+    @FocusState private var recipientFocused: Bool
+    @AccessibilityFocusState private var focusedHeader: String?
     var sender: String
     var conversation: Conversation?
     @Binding var draftTo: String
     @Binding var draftBody: String
+    var flight: ContinuityFlight
+    var composeRevision: Int
 
     var body: some View {
         GeometryReader { geometry in
@@ -319,23 +357,39 @@ struct ThreadView: View {
                 LazyVStack(spacing: 9) {
                     if let conversation {
                         ForEach(conversation.messages.enumerated(), id: \.element.id) { index, message in
-                            if shouldShowDateSeparator(at: index, messages: conversation.messages) {
-                                Text(message.displayTime(role: .dateOnly))
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.vertical, 5)
+                            VStack(spacing: 9) {
+                                if shouldShowDateSeparator(at: index, messages: conversation.messages) {
+                                    Text(message.displayTime(role: .dateOnly))
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.vertical, 5)
+                                        .transition(ContinuityMotion.reveal(duration: 0.17, reduceMotion: reduceMotion))
+                                }
+                                MessageBubble(
+                                    message: message,
+                                    maxWidth: SMSLayoutMetrics.bubbleMaxWidth(for: geometry.size.width)
+                                )
                             }
-                            MessageBubble(
-                                message: message,
-                                maxWidth: SMSLayoutMetrics.bubbleMaxWidth(for: geometry.size.width)
-                            )
+                            .transition(ContinuityMotion.reveal(duration: 0.17, reduceMotion: reduceMotion))
                         }
                     } else {
-                        EmptyState(title: "sms.compose.empty_title", subtitle: "sms.compose.empty_description", systemImage: "square.and.pencil")
-                            .frame(height: 220)
+                        ContentUnavailableView {
+                            Label {
+                                Text(localized("sms.compose.empty_title"))
+                            } icon: {
+                                Image(systemName: "square.and.pencil")
+                                    .opacity(flight.hides("new-message-icon") ? 0 : 1)
+                                    .continuityFrame("new-message-icon", flight: flight)
+                            }
+                        } description: {
+                            Text(localized("sms.compose.empty_description"))
+                        }
+                        .frame(height: 220)
                     }
                 }
                 .padding(12)
+                .animation(ContinuityMotion.reflow(0.17, reduceMotion: reduceMotion), value: conversation?.messages.map(\.id))
+                .continuityArrival(sender, from: 0, duration: 0.15)
             }
         }
         // Long conversations still open at the newest message and follow
@@ -351,10 +405,18 @@ struct ThreadView: View {
                 .padding(10)
         }
         .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+        .onChange(of: sender, initial: true) { _, sender in
+            if sender.isEmpty { recipientFocused = true }
+            else { focusedHeader = sender }
+        }
+        .onChange(of: composeRevision) { _, _ in
+            if sender.isEmpty { recipientFocused = true }
+        }
     }
 
     private var threadHeader: some View {
-        VStack(spacing: 0) {
+        let destination = "sms-number:\(draftTo)"
+        return VStack(spacing: 0) {
             HStack(spacing: 10) {
                 ZStack {
                     Circle()
@@ -369,6 +431,10 @@ struct ThreadView: View {
                         .font(.headline.weight(.semibold))
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .foregroundStyle(flight.hides("thread:\(sender)") ? Color.clear : Color.primary)
+                        .continuityFrame("thread:\(sender)", flight: flight)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused($focusedHeader, equals: sender)
                     Text(conversation.map { localizedFormat("sms.messages_count", $0.messages.count) } ?? localized("sms.new_conversation"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -398,11 +464,25 @@ struct ThreadView: View {
                         .foregroundStyle(.secondary)
                     TextField(localized("sms.recipient.placeholder"), text: $draftTo)
                         .textFieldStyle(.plain)
+                        .foregroundStyle(numberHandoff?.hides(destination) == true ? Color.clear : Color.primary)
+                        .overlay(alignment: .leading) {
+                            if numberHandoff?.item?.destination == destination {
+                                Text(draftTo).font(.body).lineLimit(1)
+                                    .continuityFrame(destination, flight: numberHandoff)
+                                    .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                        }
+                        .focused($recipientFocused)
+                        .onChange(of: draftTo) { _, recipient in
+                            if numberHandoff?.item?.destination.hasPrefix("sms-number:") == true,
+                               numberHandoff?.item?.destination != "sms-number:\(recipient)" { numberHandoff?.cancel() }
+                        }
                     Image(systemName: "plus.circle.fill")
                         .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 14)
                 .frame(height: SMSLayoutMetrics.recipientRowHeight)
+                .transition(ContinuityMotion.reveal(duration: 0.26, reduceMotion: reduceMotion))
             }
         }
     }

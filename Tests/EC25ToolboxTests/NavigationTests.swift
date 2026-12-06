@@ -184,6 +184,18 @@ final class PresentationStateTests: XCTestCase {
         XCTAssertEqual(model.popoverSelectedTab, .phone)
     }
 
+    func testOnlyTheVisibleNavigationSurfaceIssuesAnArrival() {
+        let model = WindowPresentationModel()
+        model.popoverSelectedTab = .phone
+        XCTAssertNil(model.popoverArrival.requestedAt)
+
+        model.setPopoverShown(true, callPhase: .idle)
+        model.popoverSelectedTab = .overview
+        XCTAssertEqual(model.popoverArrival.distance, -10)
+        XCTAssertNotNil(model.popoverArrival.requestedAt)
+        XCTAssertNil(model.windowArrival.requestedAt)
+    }
+
     func testSMSColumnsShareOneFixedPrimaryHeaderHeight() {
         XCTAssertEqual(SMSLayoutMetrics.primaryHeaderHeight, 54)
         XCTAssertEqual(SMSLayoutMetrics.recipientRowHeight, 36)
@@ -191,6 +203,51 @@ final class PresentationStateTests: XCTestCase {
             SMSLayoutMetrics.primaryHeaderHeight,
             SMSLayoutMetrics.recipientRowHeight
         )
+    }
+
+    func testSharedElementWaitsForAValidDestinationAndClearsOnDeparture() throws {
+        let flight = ContinuityFlight()
+        let row = UUID()
+        let header = UUID()
+        let source = CGRect(x: 10, y: 12, width: 20, height: 14)
+        let destination = CGRect(x: 110, y: 25, width: 28, height: 22)
+        flight.setFrame(source, for: "row", owner: row)
+        flight.begin(source: "row", destination: "header",
+                     drawing: .symbol("square.and.pencil"), duration: 0.26, reduceMotion: false)
+        XCTAssertFalse(flight.hides("row"))
+        flight.setFrame(.zero, for: "header", owner: header)
+        XCTAssertNil(flight.frame)
+
+        flight.setFrame(destination, for: "header", owner: header)
+        XCTAssertEqual(flight.frame, source)
+        XCTAssertEqual(flight.item?.end, destination)
+        XCTAssertTrue(flight.hides("header"))
+
+        flight.setFrame(nil, for: "header", owner: UUID())
+        XCTAssertTrue(flight.hides("header"))
+        flight.setFrame(nil, for: "header", owner: header)
+        XCTAssertNil(flight.item)
+        XCTAssertFalse(flight.hides("header"))
+
+        flight.begin(source: "row", destination: "header",
+                     drawing: .symbol("square.and.pencil"), duration: 0.26, reduceMotion: false)
+        flight.expireIfUnresolved(try XCTUnwrap(flight.item?.id))
+        XCTAssertNil(flight.item)
+    }
+
+    func testParameterGridWrapsOutsideBothEdgesAndPreservesItsFinalGeometry() {
+        let compact = CGRect(x: 106, y: 0, width: 100, height: 34)
+        let wide = CGRect(x: 0, y: 46, width: 206, height: 45)
+        for (start, end) in [(compact, wide), (wide, compact)] {
+            let path = ParameterCellPath(start: start, end: end, width: 206)
+            XCTAssertEqual(path.offset(at: 0), CGPoint(x: start.minX - end.minX, y: start.minY - end.minY))
+            XCTAssertEqual(path.offset(at: 0.49).y, start.minY - end.minY)
+            XCTAssertEqual(end.minX + path.offset(at: 0.5).x + end.width, 0, accuracy: 0.001)
+            XCTAssertEqual(path.offset(at: 0.75).y, 0)
+            XCTAssertEqual(path.offset(at: 1), .zero)
+            XCTAssertEqual(path.horizontalScale(at: 0), start.width / end.width, accuracy: 0.001)
+            XCTAssertEqual(path.horizontalScale(at: 1), 1)
+        }
     }
 }
 

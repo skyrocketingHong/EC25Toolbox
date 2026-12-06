@@ -6,6 +6,7 @@ struct ContactsContent: View {
     @EnvironmentObject private var contactStore: ContactStore
     @EnvironmentObject private var presentation: WindowPresentationModel
     @Environment(\.prefersInlineSearch) private var prefersInlineSearch
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
     @State private var expandedContactID: String?
 
@@ -111,6 +112,7 @@ struct ContactsContent: View {
                     systemImage: "person.2"
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(ContinuityMotion.reveal(duration: 0.17, reduceMotion: reduceMotion))
             } else {
                 MacSettingsContentCard {
                     ScrollView {
@@ -120,10 +122,14 @@ struct ContactsContent: View {
                                     contact: contact,
                                     isExpanded: expandedContactID == contact.id
                                 ) {
-                                    withAnimation(.easeInOut(duration: 0.15)) {
+                                    withAnimation(ContinuityMotion.reflow(
+                                        ContinuityMotion.keyboardTriggered ? 0.15 : 0.19,
+                                        reduceMotion: reduceMotion
+                                    )) {
                                         expandedContactID = expandedContactID == contact.id ? nil : contact.id
                                     }
                                 }
+                                .transition(ContinuityMotion.reveal(duration: 0.17, reduceMotion: reduceMotion))
                             }
                         }
                         .frame(maxWidth: .infinity)
@@ -132,6 +138,7 @@ struct ContactsContent: View {
                 }
             }
         }
+        .animation(ContinuityMotion.reflow(0.17, reduceMotion: reduceMotion), value: query)
         .frame(maxWidth: .infinity)
         return Group {
             if prefersInlineSearch {
@@ -147,15 +154,27 @@ struct ContactsContent: View {
 /// actions. Tapping a number action hands off to the Phone dialer or the SMS
 /// composer through the shared presentation model.
 private struct ContactRow: View {
+    private enum DetailFocus: Hashable {
+        case heading, empty
+        case call(String)
+    }
+
     @EnvironmentObject private var presentation: WindowPresentationModel
     @Environment(\.presentationSurface) private var surface
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.numberHandoff) private var numberHandoff
     let contact: ContactRecord
     let isExpanded: Bool
     let onToggle: () -> Void
+    @State private var shouldFocusDetails = false
+    @AccessibilityFocusState private var detailFocus: DetailFocus?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button(action: onToggle) {
+            Button {
+                shouldFocusDetails = !isExpanded && detailFocus == .heading
+                onToggle()
+            } label: {
                 HStack(spacing: 10) {
                     ContactAvatar(contact: contact)
                     VStack(alignment: .leading, spacing: 2) {
@@ -177,12 +196,23 @@ private struct ContactRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityFocused($detailFocus, equals: .heading)
 
             if isExpanded {
                 numberList
                     .padding(.leading, 44)
                     .padding(.trailing, 4)
+                    .transition(ContinuityMotion.reveal(reduceMotion: reduceMotion))
+                    .onAppear {
+                        if shouldFocusDetails {
+                            detailFocus = contact.phoneNumbers.first.map { .call($0.id) } ?? .empty
+                            shouldFocusDetails = false
+                        }
+                    }
             }
+        }
+        .onChange(of: isExpanded) { wasExpanded, expanded in
+            if wasExpanded && !expanded && detailFocus != nil { detailFocus = .heading }
         }
         .padding(.vertical, 6)
         .overlay(alignment: .bottom) {
@@ -203,9 +233,11 @@ private struct ContactRow: View {
             Text(localized("contacts.no_numbers"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .accessibilityFocused($detailFocus, equals: .empty)
         } else {
             VStack(spacing: 7) {
                 ForEach(contact.phoneNumbers) { entry in
+                    let source = "number:\(contact.id):\(entry.id)"
                     HStack(spacing: 8) {
                         Text(entry.label.isEmpty ? localized("contacts.phone") : entry.label)
                             .font(.caption2)
@@ -216,8 +248,11 @@ private struct ContactRow: View {
                             .font(.callout.monospaced())
                             .textSelection(.enabled)
                             .lineLimit(1)
+                            .opacity(numberHandoff?.hides(source) == true ? 0 : 1)
+                            .continuityFrame(source, flight: numberHandoff)
                         Spacer(minLength: 0)
                         Button {
+                            beginNumberHandoff(entry.value, source: source, tab: .phone)
                             presentation.pendingDialNumber = entry.value
                             presentation.select(.phone, on: surface)
                         } label: {
@@ -226,8 +261,10 @@ private struct ContactRow: View {
                         .buttonStyle(.borderless)
                         .help(localizedFormat("contacts.call", entry.value))
                         .accessibilityLabel(localizedFormat("contacts.call", entry.value))
+                        .accessibilityFocused($detailFocus, equals: .call(entry.id))
 
                         Button {
+                            beginNumberHandoff(entry.value, source: source, tab: .sms)
                             presentation.pendingSMSRecipient = entry.value
                             presentation.select(.sms, on: surface)
                         } label: {
@@ -240,6 +277,13 @@ private struct ContactRow: View {
                 }
             }
         }
+    }
+
+    private func beginNumberHandoff(_ number: String, source: String, tab: PanelTab) {
+        let font = tab == .phone ? PhoneView.numberFieldFont : .body
+        numberHandoff?.begin(source: source, destination: "\(tab.rawValue)-number:\(number)",
+                             drawing: .text(Text(number).font(font)),
+                             duration: 0.26, reduceMotion: reduceMotion)
     }
 }
 

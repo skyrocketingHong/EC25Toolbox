@@ -9,6 +9,7 @@ import ServiceManagement
 final class ModemStore: ObservableObject {
     /// Live UI state rendered by the SwiftUI panel.
     @Published var state = ModemState()
+    private(set) var parameterRefreshRevision: UInt64 = 0
     /// Persisted user settings.
     @Published var settings = ModemSettings.defaults
     /// Optional module-side QDC507 runtime state. This is separate from the
@@ -357,13 +358,13 @@ final class ModemStore: ObservableObject {
     /// Refreshes both modem information and SMS messages.
     func refreshAll() {
         runRefresh {
-            try await self.refreshInfoImpl()
+            try await self.refreshInfoImpl(explicitRefresh: true)
             if self.state.simSecurity.isReady {
                 try await self.refreshMessagesImpl()
             } else {
                 self.clearMessagesForLockedSIM()
             }
-            await self.refreshNetworkStatusImpl()
+            await self.refreshNetworkStatusImpl(explicitRefresh: true)
             self.state.lastUpdated = Date()
         }
     }
@@ -665,7 +666,11 @@ final class ModemStore: ObservableObject {
         ensureVoWiFiStarted()
     }
 
-    func refreshInfoImpl() async throws {
+    func noteExplicitParameterRefresh() {
+        parameterRefreshRevision &+= 1
+    }
+
+    func refreshInfoImpl(explicitRefresh: Bool = false) async throws {
         refreshNetworkHints()
         resetCommandRecords()
         await refreshSIMSecurityState(allowAutoUnlock: true)
@@ -724,6 +729,7 @@ final class ModemStore: ObservableObject {
         let profiles = parseAPNProfiles(apnProfiles)
 
         let resolvedIMEI = USBModemDescriptor.normalizedIMEI(firstNonCommandLine(imei))
+        if explicitRefresh { noteExplicitParameterRefresh() }
         state.info = ModemInfo(
             manufacturer: firstNonCommandLine(manufacturer) ?? "-",
             model: firstNonCommandLine(model) ?? "-",

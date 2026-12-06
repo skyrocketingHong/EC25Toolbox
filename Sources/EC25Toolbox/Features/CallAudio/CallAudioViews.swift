@@ -360,6 +360,7 @@ struct RecordingExportTarget: Equatable {
 /// Recordings browser: per-call files for the current SIM identity with
 /// playback, Quick Look, export, and confirmed deletion.
 struct CallRecordingsContent: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var store: ModemStore
     @EnvironmentObject private var contactStore: ContactStore
     @Environment(\.prefersInlineSearch) private var prefersInlineSearch
@@ -401,6 +402,7 @@ struct CallRecordingsContent: View {
                     if filteredRecordings.isEmpty {
                         SearchNoResultsState()
                             .frame(maxWidth: .infinity, minHeight: 300)
+                            .transition(ContinuityMotion.reveal(duration: 0.17, reduceMotion: reduceMotion))
                     } else {
                         MacSettingsContentCard {
                             VStack(spacing: 12) {
@@ -414,6 +416,7 @@ struct CallRecordingsContent: View {
                                         onExport: { export(entry) },
                                         onDelete: { pendingDelete = entry }
                                     )
+                                    .transition(ContinuityMotion.reveal(duration: 0.17, reduceMotion: reduceMotion))
                                 }
                             }
                         }
@@ -421,6 +424,7 @@ struct CallRecordingsContent: View {
                 }
             }
         }
+        .animation(ContinuityMotion.reflow(0.17, reduceMotion: reduceMotion), value: searchQuery)
         .surfaceSearch(text: $searchQuery, promptKey: "recordings.search.placeholder")
         .onAppear {
             playback.onError = { actionError = $0 }

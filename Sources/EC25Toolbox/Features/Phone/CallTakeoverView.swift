@@ -167,17 +167,9 @@ struct CallTakeoverView: View {
         switch store.state.call.phase {
         case .incoming:
             incomingControls
-        case .answering:
+        case .answering, .dialing, .alerting, .active, .held:
             horizontalCallLayout {
-                connectingControlColumn
-            }
-        case .dialing, .alerting:
-            horizontalCallLayout {
-                outgoingControlColumn
-            }
-        case .active, .held:
-            horizontalCallLayout {
-                activeControlColumn
+                liveControlColumn
             }
         case .ending:
             endingControls
@@ -209,13 +201,34 @@ struct CallTakeoverView: View {
         .frame(maxWidth: .infinity, minHeight: 390, alignment: .center)
     }
 
-    private var connectingControlColumn: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-                .controlSize(.large)
-            Text(localized("phone.status.answering"))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+    private var liveControlColumn: some View {
+        let phase = store.state.call.phase
+        let isConnected = phase == .active || phase == .held
+        let reveal = ContinuityMotion.reveal(reduceMotion: reduceMotion)
+        return VStack(spacing: 16) {
+            if isConnected {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(durationText(now: context.date))
+                        .font(.system(.title2, design: .rounded).weight(.semibold))
+                        .monospacedDigit()
+                }
+                .transition(reveal)
+            }
+            if phase == .answering {
+                VStack(spacing: 16) {
+                    ProgressView().controlSize(.large)
+                    Text(localized("phone.status.answering"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .transition(reveal)
+            } else {
+                callControlGrid(recordingEnabled: phase == .active)
+                    .transition(reveal)
+            }
+            if isConnected {
+                audioHealthRow.transition(reveal)
+            }
             TakeoverActionButton(
                 systemImage: "phone.down.fill",
                 labelKey: "action.hang_up",
@@ -224,41 +237,8 @@ struct CallTakeoverView: View {
                 store.hangUp()
             }
         }
-    }
-
-    private var outgoingControlColumn: some View {
-        VStack(spacing: 16) {
-            callControlGrid(recordingEnabled: false)
-            TakeoverActionButton(
-                systemImage: "phone.down.fill",
-                labelKey: "action.hang_up",
-                tint: .red
-            ) {
-                store.hangUp()
-            }
-        }
-    }
-
-    private var activeControlColumn: some View {
-        VStack(spacing: 16) {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(durationText(now: context.date))
-                    .font(.system(.title2, design: .rounded).weight(.semibold))
-                    .monospacedDigit()
-            }
-
-            callControlGrid(recordingEnabled: store.state.call.phase == .active)
-
-            audioHealthRow
-
-            TakeoverActionButton(
-                systemImage: "phone.down.fill",
-                labelKey: "action.hang_up",
-                tint: .red
-            ) {
-                store.hangUp()
-            }
-        }
+        .animation(ContinuityMotion.reflow(reduceMotion: reduceMotion), value: isConnected)
+        .animation(ContinuityMotion.reflow(reduceMotion: reduceMotion), value: phase == .answering)
     }
 
     private func horizontalCallLayout<Controls: View>(

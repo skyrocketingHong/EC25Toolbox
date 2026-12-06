@@ -33,8 +33,20 @@ struct PresentationSnapshot: Equatable {
 @MainActor
 final class WindowPresentationModel: ObservableObject {
     @Published private(set) var isPopoverPinned = false
-    @Published var popoverSelectedTab: PanelTab = .overview
-    @Published var windowSelectedTab: PanelTab = .overview
+    @Published var popoverSelectedTab: PanelTab = .overview {
+        didSet {
+            guard popoverShown, oldValue != popoverSelectedTab else { return }
+            let order = PanelTab.allCases
+            popoverArrival.select(from: (order.firstIndex(of: popoverSelectedTab) ?? 0) < (order.firstIndex(of: oldValue) ?? 0))
+        }
+    }
+    @Published var windowSelectedTab: PanelTab = .overview {
+        didSet {
+            if standaloneWindowVisible && oldValue != windowSelectedTab { windowArrival.select(from: true) }
+        }
+    }
+    private(set) var popoverArrival = NavigationArrival()
+    private(set) var windowArrival = NavigationArrival()
     @Published var pendingDialNumber: String?
     @Published var pendingSMSRecipient: String?
     @Published var pendingCategoryRoute: SidebarCategoryRoute?

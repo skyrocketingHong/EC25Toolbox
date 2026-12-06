@@ -641,36 +641,27 @@ struct ParameterValue: Identifiable {
 
 /// Dense label-over-value grid used for at-a-glance modem data.
 struct ParameterGrid: View {
+    @Environment(\.parameterRefreshRevision) private var parameterRefreshRevision
+    @Namespace private var layoutSpace
     var values: [ParameterValue]
     var columnCount = 2
     var fullValueDisplay = false
     var showsCellBackground = true
 
-    private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .topLeading), count: columnCount)
-    }
-
     var body: some View {
-        let compactValues = values.filter { !requiresFullWidth($0) }
-        let expandedValues = values.filter(requiresFullWidth)
-
-        VStack(alignment: .leading, spacing: 6) {
-            if !compactValues.isEmpty {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
-                    ForEach(compactValues) { item in
-                        parameterCell(item, expanded: false)
-                    }
-                }
-            }
-
-            // Values that would wrap are moved after the compact grid and use
-            // the entire row. This keeps neighboring short fields dense while
-            // guaranteeing long addresses, paths, lists, and raw values are
-            // shown without truncation.
-            ForEach(expandedValues) { item in
-                parameterCell(item, expanded: true)
+        let expandedIDs = values.filter(requiresFullWidth).map(\.id)
+        let wide = Set(expandedIDs)
+        let ordered = values.filter { !wide.contains($0.id) } + values.filter { wide.contains($0.id) }
+        ParameterGridLayout(columns: max(1, columnCount)) {
+            ForEach(ordered) { item in
+                let isWide = wide.contains(item.id)
+                parameterCell(item, expanded: isWide)
+                    .modifier(ParameterCellMovement(space: layoutSpace, revision: parameterRefreshRevision, wideIDs: expandedIDs))
+                    .layoutValue(key: ParameterFullWidth.self, value: isWide)
             }
         }
+        .coordinateSpace(name: layoutSpace)
+        .clipped()
     }
 
     private func requiresFullWidth(_ item: ParameterValue) -> Bool {

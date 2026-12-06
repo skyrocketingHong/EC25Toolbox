@@ -6,6 +6,8 @@ import SwiftUI
 struct SystemSettingsWindowView: View {
     @EnvironmentObject private var store: ModemStore
     @EnvironmentObject private var presentation: WindowPresentationModel
+    @State private var numberHandoff = ContinuityFlight()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
@@ -17,6 +19,7 @@ struct SystemSettingsWindowView: View {
                 )
         } detail: {
             StandaloneDetailColumn(selectedTab: presentation.windowSelectedTab)
+                .environment(\.navigationArrival, presentation.windowArrival)
             }
             .navigationSplitViewStyle(.balanced)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -44,6 +47,10 @@ struct SystemSettingsWindowView: View {
             // tabs, never beside those tabs in the window title bar.
             .environment(\.prefersInlineSearch, true)
             .environment(\.presentationSurface, .standaloneWindow)
+            .environment(\.numberHandoff, numberHandoff)
+            .environment(\.parameterRefreshRevision, store.parameterRefreshRevision)
+            .continuityFlight(numberHandoff)
+            .onChange(of: reduceMotion) { _, _ in numberHandoff.cancel() }
             .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
             // Native controls cache localized titles; recreate the hosted
             // subtree on language change so navigation chrome and pages update together.
@@ -56,6 +63,7 @@ struct SystemSettingsWindowView: View {
 /// native tab-bar-only TabView so every destination preserves the same
 /// Liquid Glass navigation baseline.
 private struct StandaloneDetailColumn: View {
+    @Environment(\.navigationArrival) private var arrival
     var selectedTab: PanelTab
 
     @ViewBuilder
@@ -65,6 +73,7 @@ private struct StandaloneDetailColumn: View {
             TabView(selection: .constant(selectedTab)) {
                 Tab(selectedTab.title, systemImage: selectedTab.systemImage, value: selectedTab) {
                     PanelContent(selectedTab: selectedTab)
+                        .continuityNavigation(arrival)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }

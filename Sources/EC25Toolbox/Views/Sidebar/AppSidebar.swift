@@ -349,6 +349,7 @@ struct DeviceSummaryRow: View {
 struct AppSidebar: View {
     @EnvironmentObject private var coordinator: ModemSessionCoordinator
     @EnvironmentObject private var presentation: WindowPresentationModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selection: PanelTab
     @State private var query = ""
 
@@ -360,11 +361,13 @@ struct AppSidebar: View {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var filteredEntries: [SidebarSearchEntry] {
-        SidebarSearchIndex.filter(query: query, resolver: localized)
+    private var visibleEntries: [SidebarSearchEntry] {
+        if isFiltering { return SidebarSearchIndex.filter(query: query, resolver: localized) }
+        return SidebarSearchIndex.entries.filter { $0.route == nil }
     }
 
     var body: some View {
+        let entries = visibleEntries
         VStack(spacing: 0) {
             CompactSearchField(text: $query, promptKey: "sidebar.search.prompt")
                 .padding(.horizontal, 12)
@@ -372,44 +375,39 @@ struct AppSidebar: View {
                 .padding(.bottom, 6)
 
             List(selection: $selection) {
-                if isFiltering {
-                    ForEach(filteredEntries) { entry in
-                        Button {
-                            navigate(to: entry)
-                        } label: {
-                            SidebarNavigationLabel(
-                                title: localized(entry.titleKey),
-                                systemImage: entry.systemImage,
-                                tint: entry.tab.sidebarIconTint,
-                                isSelected: selection == entry.tab
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if filteredEntries.isEmpty {
-                        ContentUnavailableView.search(text: query)
-                    }
-                } else {
+                if !isFiltering {
                     Section {
                         DeviceSummaryRow(selection: $selection)
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
                     }
+                }
 
-                    Section {
-                        ForEach(PanelTab.allCases) { tab in
-                            SidebarNavigationLabel(
-                                title: tab.title,
-                                systemImage: tab.systemImage,
-                                tint: tab.sidebarIconTint,
-                                isSelected: selection == tab
-                            )
-                            .tag(tab)
+                Section {
+                    ForEach(entries) { entry in
+                        let label = SidebarNavigationLabel(
+                            title: isFiltering ? localized(entry.titleKey) : entry.tab.title,
+                            systemImage: entry.systemImage,
+                            tint: entry.tab.sidebarIconTint,
+                            isSelected: selection == entry.tab
+                        )
+                        if isFiltering {
+                            Button { navigate(to: entry) } label: { label }
+                                .buttonStyle(.plain)
+                                .transition(ContinuityMotion.reveal(duration: 0.20, reduceMotion: reduceMotion))
+                        } else {
+                            label.tag(entry.tab)
+                                .transition(ContinuityMotion.reveal(duration: 0.20, reduceMotion: reduceMotion))
                         }
                     }
                 }
+                if isFiltering && entries.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                        .transition(ContinuityMotion.reveal(reduceMotion: reduceMotion))
+                }
             }
             .listStyle(.sidebar)
+            .animation(ContinuityMotion.reflow(0.20, reduceMotion: reduceMotion), value: entries.map(\.id))
 
             if !coordinator.liveSessions.isEmpty {
                 Divider().opacity(0.45)
