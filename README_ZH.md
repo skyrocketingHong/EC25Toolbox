@@ -9,46 +9,32 @@
 <h1 align="center">EC25 Toolbox</h1>
 
 <p align="center">
-  面向 EC25 类蜂窝模块、短信、通话、GNSS、网络、eUICC 与远程管理的原生 macOS 控制中心
+  用于管理 EC25 类蜂窝 USB 模块的原生 macOS 菜单栏工具，集成短信、通话、定位、联网、eSIM 和加密远程控制。
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/platform-macOS%2026%2B-lightgrey" alt="平台：macOS 26 或更高版本">
+  <img src="https://img.shields.io/badge/macOS-26%2B%20(Apple%20Silicon)-lightgrey" alt="平台：macOS 26 或更高版本（Apple Silicon）">
   <img src="https://img.shields.io/badge/Swift-6.2-orange" alt="Swift 6.2">
   <img src="https://img.shields.io/badge/version-27.2-blue" alt="版本 27.2">
-  <img src="https://img.shields.io/badge/eSTK%20%26%20VoWiFi-experimental-yellow" alt="eSTK 与 VoWiFi 为实验功能">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-blue" alt="AGPL-3.0-only 许可证"></a>
 </p>
 
-EC25 Toolbox 是一款原生 macOS 菜单栏工具，面向 Quectel EC25、EC21、兼容的 Baiwang USB 模块以及兼容的第一代 DJI Cellular Dongle（LTE USB Modem）。应用通过 IOKit 与 IOUSBHost 通信，在一个 SwiftUI 应用中提供模块状态、短信、通话、SIM 安全、GNSS、网络、远程管理、eUICC 操作和实验性 VoWiFi 能力。
-
-当前源码版本：**27.2** · Bundle Identifier：**`ing.fuyaoskyrocket.ec25toolbox`**
+EC25 Toolbox 是一款原生 macOS 菜单栏与桌面应用，面向 Quectel EC25 和 EC21、兼容的百旺（Baiwang）USB 模块，以及兼容的第一代 DJI Cellular Dongle（LTE USB Modem）。应用基于 SwiftUI、AppKit、IOKit 和 IOUSBHost 直接与 USB 模块通信，不依赖 Electron、Node.js 或 libusb，在一个原生应用里提供信号查看、收发短信、接打电话、GPS 定位、USB 网卡管理、加密远程控制、eUICC 管理与实验性 VoWiFi 短信。
 
 > [!WARNING]
-> **eSTK/eUICC、VoWiFi 和可选 QDC507 语音运行时均为实验功能。** 模块固件、eUICC、SIM、运营商、接入网络和硬件差异可能导致失败或数据丢失。修改 Profile、模块配置或语音路由前，请备份关键数据并保留独立恢复方式。
+> **eSTK 与 eUICC、VoWiFi 及可选 QDC507 语音运行时均为实验功能。** 实际效果取决于模块固件、SIM 与 eUICC 硬件、运营商和网络策略，不保证可靠性、兼容性、可用性或数据完整性。在修改 eSIM Profile、模块 USB 身份或语音路由前，请提前备份关键数据并保留独立的恢复方式；不要把 VoWiFi 或模块通话音频用于紧急呼叫。
 
-> [!NOTE]
-> 本 README 描述当前源码树及其聚焦自动化覆盖。构建和测试结果不等于真实硬件、运营商、eSIM 服务商、远程媒体、系统助手部署或端到端 VoWiFi 已通过验收。
+## 主要功能
 
-## 当前能力
-
-- 通过原生 USB transport 自动发现 EC25 兼容身份 `2c7c:0125`、EC21 `2c7c:0121` 和第一代 DJI 原始身份 `2ca3:4006`。
-- 在模块报告的 USB 组合受支持时，提供用户确认后执行的 USB 身份流程：保留接口标志、备份配置、重启并验证，失败时回滚；不刷写固件，也不改变物理硬件。
-- 为每个物理模块维护一个长期存在、按 IMEI 建立索引的 `ModemStore`。设备选择、备注、绑定/解绑、完全删除已解绑保留记录、按 SIM 隔离的内容和按模块路由的通知彼此独立。
-- 使用连续 AT 输入读取器、行分帧、prompt 处理、最终响应收集、非请求事件分类和可重连事件分发；指令 transaction 与模块事件不再竞争 USB 输入管线。
-- 展示蜂窝身份、信号和注册状态、无线质量、小区信息、SIM 状态、PDP/APN、USB 网络和模块配置。
-- 读取、发送、删除和轮询文本/PDU 模式短信，支持 GSM 7-bit、UCS2、长短信拼接、二进制短信分类、验证码提取、富文本链接、通知以及 schema v3 逻辑/传输双层归档。
-- 提供确定性的通话状态、来电身份合并、联系人匹配、通话记录、DTMF、自动接听检查、只读 SIM 电话簿能力探测，以及带常驻键盘的原生通话界面。
-- 提供原生双向通话音频，包括 endpoint 匹配、按设备采样率、有界重采样、建链前检查、麦克风/输出选择、静音和扬声器、铃声导入及本地录音。系统音频输入仅支持直连当前 Mac，并排除本应用自身播放。
-- 提供 GNSS 数据源回退、USB NMEA 解析、定位历史、MapKit 展示、网卡和路由诊断、流量历史、恢复策略、诊断快照、日期时间显示设置、外观选择，以及受限的 SMAppService/XPC 系统助手。
-- 支持在经批准的私有局域网和 Tailscale 地址上进行加密远程管理，包括非请求模块事件、USB NMEA 转发、有界 8 kHz 双向通话音频帧，以及确认修改 USB 身份并重启后的完整宿主会话修复。
-- 提供固定 `640×700 pt` 的菜单栏弹窗和固定 `993×827 pt` 的独立窗口，窗口使用独立的 `216 pt` 侧边栏。两种表面均提供九个主功能区：概览、电话、信息、GNSS、网络、eSTK、VoWiFi、终端和设置。
-- 使用原生 `tabBarOnly` 导航、页面内搜索、公共参数网格、本地化空状态，以及相互独立的弹窗/窗口导航选择。
-- 内置 patched lpac 2.3.0，用于 eSTK/eUICC 操作；用户无需另行安装 lpac。
+- **即插即用的多模块管理**：插入兼容模块后自动识别并连接，按 IMEI 为每个物理模块独立管理备注、状态、通知和硬件配置，同时插多个模块也互不干扰。
+- **可逆的 DJI 与 EC25 身份切换**：支持兼容的第一代 DJI Cellular Dongle 在原始 DJI 身份（`2ca3:4006`）和标准 EC25 身份（`2c7c:0125`）之间切换。操作前需要用户确认，会自动备份配置、重启校验并在失败时回滚；仅调整 USB 配置，不刷写固件。
+- **短信收发与归档**：支持普通短信和长短信（GSM 7-bit 与 UCS2）的收发、删除和搜索，自动提取验证码一键复制，正文里的网址和电话可直接点击；历史记录按 SIM 卡独立归档，并支持通过 iCloud Drive 可选备份合并。
+- **通话与原生双向音频**：内置拨号盘、来电归属与通讯录匹配、通话记录、DTMF 按键音、本地通话录音和自定义铃声；通过 CoreAudio 原生处理双向通话语音，支持自由切换麦克风与扬声器、静音，以及在模块直连本机时将“系统音频”作为通话输入。
+- **蜂窝状态、GNSS 定位与 USB 网卡**：查看信号质量、小区信息、APN 配置和管理 SIM PIN；解析 USB NMEA 并在 Apple 地图中查看实时位置与历史轨迹；诊断 USB 网卡、统计流量和恢复 DHCP，也能直接在内置 AT 终端里发指令。
+- **加密远程管理**：把模块插在家里或工位的 Mac 上，另一台 Mac 可经私有局域网（端口 `48525`）或 Tailscale（端口 `48526`）通过 AES-256-GCM 加密连接，远程收发短信、看定位，并转发双向通话音频。
+- **内置 eUICC 与实验性 VoWiFi**：应用内置适配版 `lpac` 2.3.0，无需单独安装即可管理可插拔 eSIM 与 eUICC 卡；同时内置实验性 VoWiFi 客户端，用于通过 IMS 接收短信。
 
 ## 界面截图
-
-以下截图展示中文版菜单栏弹窗、独立设置窗口、通话界面和紧凑通话浮窗。
 
 <table>
   <tr>
@@ -57,7 +43,7 @@ EC25 Toolbox 是一款原生 macOS 菜单栏工具，面向 Quectel EC25、EC21�
       <br><sub>菜单栏弹窗 · 概览</sub>
     </td>
     <td align="center" width="50%">
-      <img src="Docs/Assets/ec25-toolbox-window-zh.png" alt="EC25 Toolbox 中文独立设置窗口" width="100%">
+      <img src="Docs/Assets/ec25-toolbox-window-zh.png" alt="EC25 Toolbox 中文独立窗口设置界面" width="100%">
       <br><sub>独立窗口 · 设置</sub>
     </td>
   </tr>
@@ -73,77 +59,70 @@ EC25 Toolbox 是一款原生 macOS 菜单栏工具，面向 Quectel EC25、EC21�
   <br><sub>紧凑通话浮窗</sub>
 </p>
 
-## DJI Cellular Dongle 兼容性
+## 支持的硬件
 
-EC25 Toolbox 最初用于重新利用第一代 [DJI Cellular Dongle（LTE USB Modem）](https://store.dji.com/uk/product/dji-cellular-dongle-lte-usb-modem) 内的 LTE USB 模块。transport 同时识别 `2ca3:4006` 和 `2c7c:0125`。当模块返回受支持的 `QCFG usbcfg` 组合时，设置页可在 EC25 兼容身份和 DJI 原始身份之间切换，并执行配置备份、重启、验证和失败回滚。
+| 硬件 | USB VID:PID | 支持情况 |
+| :--- | :--- | :--- |
+| Quectel EC25 与兼容的百旺 USB 模块 | `2c7c:0125` | 完整功能（具体表现取决于固件与运营商） |
+| 第一代 [DJI Cellular Dongle（LTE USB Modem）](https://store.dji.com/uk/product/dji-cellular-dongle-lte-usb-modem) | `2ca3:4006` / `2c7c:0125` | 原生识别；模块报告的 USB 组合受支持时，可在 DJI 与 EC25 身份间可逆切换 |
+| Quectel EC21 | `2c7c:0121` | 贡献者在 EC21-EUX 上验证了基础 AT 查询；USB 身份与接口开关为只读且禁用模块预设；语音、eUICC、VoWiFi 和 USB 联网尚未验证 |
 
-USB ID 一致不能单独证明兼容性，实际固件、USB 组合、接口编号、endpoint 和 AT 行为仍必须符合 transport 预期。这是社区硬件再利用路径，不是 DJI 官方模式；DJI Cellular Dongle 2 尚未验证。源码级流程已有聚焦测试，但仍需真实设备验收。
-
-## EC21 兼容性
-
-贡献者在 EC21-EUX 上验证了 USB AT 通道与基础查询。EC21 的 USB 身份和接口开关为只读，模块配置预设不可用。语音、eUICC、VoWiFi 和 USB 联网尚未在 EC21 上验证。
+仅有相同的 USB ID 不代表一定完全兼容，实际行为仍取决于模块固件、USB 接口排列和运营商开通情况。本项目不支持 DJI Cellular Dongle 2。
 
 ## 实验功能
 
-### 可选 QDC507 模块语音运行时
-
-部分 QDC507 固件会在 `AT+QPCMV=?` 中声明支持，却拒绝 `AT+QPCMV=1,2`。针对这一情况，设置中提供独立的可选后端，使用固定到提交 `0443dfdaf8aec086fd76ba2ee9152fd908114524` 的 [MaVo](https://github.com/moluncn/mavo) 运行时。
-
-应用不会内置这些产物。用户明确同意后，应用下载并核验三个部署文件及上游 manifest、GPL-2.0 文本和报告，检查固定字节数与 SHA-256，并缓存到 Application Support。用户分别确认 ADB 和准备操作后，原生 IOKit/IOUSBHost 客户端绑定同一物理模块，要求 root 和严格的 Linux `3.18.44`，把文件复制到模块临时存储，并仅在通话 active 后启动归本应用所有的路由 helper；内核模块不会热卸载。
-
-该路径保留当前 VID/PID 和其他 USB 功能，只补齐缺少的 ADB/UAC，并核验 `IMS=1` 与 `volte_disable=0`。它仅支持直连，不刷写固件，也不向模块持久写入运行时文件；本仓库尚未完成真实设备和运营商通话验收。哈希、源码对应限制、许可和再分发义务见 [`ThirdParty/MaVo-NOTICE.md`](ThirdParty/MaVo-NOTICE.md)。
-
 ### eSTK 与 eUICC
 
-eSTK 页面通过 ndJSON 标准输入/输出桥接使用内置 lpac 源码，并经模块 APDU 通道通信。根据固件能力，应用使用 `AT+CCHO`/`AT+CGLA`/`AT+CCHC`，或回退到 `AT+CSIM`。
+通过内置的适配版 `lpac` 2.3.0 经模块 AT APDU 通道（优先 `AT+CCHO`、`AT+CGLA`、`AT+CCHC`，必要时回退 `AT+CSIM`）管理可插拔 eUICC 与 eSIM 卡。支持查看芯片信息、启用或停用和删除 Profile、从剪贴板或二维码图片导入激活码、SM-DS 发现、设置默认 SM-DP+ 地址以及处理通知。自定义的 Profile 备注、号码和标签按 EID 与 ICCID 保存在本地，不会写入卡片。完整能力与 macOS 适配边界见 [`Docs/ESTK_FEATURE_PARITY.md`](Docs/ESTK_FEATURE_PARITY.md)。
 
-当前 UI 与 transport 覆盖 eUICC 检测、芯片信息、EID/EUICCInfo2/EUM/CI 检查、Profile 列表和管理、从剪贴板或二维码图片导入 activation code、SM-DS 发现、默认 SM-DP+ 管理、通知处理、脱敏 APDU 诊断和可配置 APDU 兼容设置。Profile 标签、号码和标记按 EID 与 ICCID 保存在本地，不写入卡片。
+### VoWiFi（IMS 短信）
 
-Profile 下载、切换、删除、通知处理和恢复仍取决于卡片、固件、桥接方案和服务商。
+内置的实验性客户端，在应用内部完成 USIM 与 ISIM 鉴权、IKEv2/EAP-AKA、ESP NAT 穿透、P-CSCF 发现和 IMS 注册，用于通过 Wi-Fi 接收 IMS 短信。它不是 macOS 系统自带的 Wi-Fi Calling，不会创建系统 VPN，不接管系统网络流量，也不提供语音通话或紧急呼叫。
 
-### VoWiFi 与 IMS 短信
+### 可选 QDC507 语音运行时
 
-实验性 VoWiFi 在 EC25 Toolbox 内完成 USIM/ISIM 访问、AKA、IKEv2/EAP-AKA、ESP NAT 穿透、P-CSCF 发现、IMS 注册和 IMS 短信处理。
+部分 QDC507 固件虽然声明支持 `AT+QPCMV=?`，但开启语音时会拒绝 `AT+QPCMV=1,2`。针对这类模块，设置中提供了基于 [MaVo](https://github.com/moluncn/mavo) 的可选语音后端。应用本身不打包相关文件；只有在你明确同意后，才会下载并校验固定版本的文件到本机 Application Support，并在直连的已 root 模块（要求内核为 Linux `3.18.44`）临时内存中加载运行，不会刷写固件也不会在模块上持久化写入。该路径尚未完成真实设备与运营商通话验收，文件校验值、许可证和再分发义务详见 [`ThirdParty/MaVo-NOTICE.md`](ThirdParty/MaVo-NOTICE.md)。
 
-它不是 macOS 系统 Wi-Fi Calling，不创建系统 VPN，也不提供语音或紧急呼叫。运营商开通状态、ePDG 策略、SIM 内容、NAT 穿透和 IMS 安全要求都可能阻止注册或短信投递。
+## 环境要求与权限
 
-## 使用条件与权限
+**环境要求**
 
-- macOS 26 或更高版本
-- 包含 macOS 27 SDK 的 Xcode
-- Swift 6.2 或更高版本
-- 提供可读取的 EC25 风格 AT 接口，并使用受支持的 USB 身份：EC25 兼容 `2c7c:0125`、EC21 `2c7c:0121` 或第一代 DJI 原始 `2ca3:4006`
+- Apple Silicon Mac（`arm64`），系统为 macOS 26 或更高版本
+- 包含 macOS 27 SDK 的 Xcode 与 Swift 6.2 及以上（仅从源码构建时需要）
+- 带有可用 EC25 风格 AT 接口的受支持 USB 模块
 
-可选 QDC507 后端还要求模块直连、已取得 root、Linux 版本严格为 `3.18.44`、用户确认 ADB 访问，并能联网完成一次固定运行时下载；标准 `QPCMV` 后端不使用它。
+无需安装 Homebrew、Node.js、Electron、libusb、Android platform-tools 或单独的 `lpac` 程序。
 
-不需要 Homebrew、Node.js、Electron、libusb、Android platform-tools 或单独安装的 lpac 可执行文件。
+**macOS 权限说明**
 
-应用使用以下权限：
+- **本地网络**：仅在通过局域网或 Tailscale 使用加密远程管理时需要。
+- **通讯录**：用于在本地匹配来电和短信发件人的姓名与头像。
+- **通知**：在应用启动或设置中提前申请，用于提醒来电和短信，不会在来电响铃时突然弹窗。
+- **麦克风**：仅在选择实体麦克风作为通话输入时申请。
+- **系统音频录制**：仅在直连模块的 Mac 上选择“系统音频”作为通话输入时申请，会自动排除本应用自身的声音。
 
-- **本地网络**：仅用于经批准的私有局域网或 Tailscale endpoint 上的加密直连/远程管理。
-- **通讯录**：用于显示本地联系人姓名和通话/消息头像。
-- **通知**：在启动或设置中请求，不在来电已经响铃时请求。
-- **麦克风**：仅在选择实体麦克风作为通话上行输入时使用。
-- **系统音频录制**：仅在选择“系统音频”时请求；该输入仅对直连当前 Mac 的模块可用。
+## 快速开始
 
-## 技术栈
+请在 Apple Silicon（`arm64`）Mac 的仓库根目录执行以下命令。
 
-| 领域 | 主要技术 |
-| :--- | :--- |
-| 语言与构建 | Swift 6.2、Swift Package Manager、macOS 27 SDK、聚焦的 C bridge |
-| 界面 | SwiftUI、AppKit、SF Symbols、MapKit、Charts |
-| 模块与音频 | IOKit、IOUSBHost、CoreAudio、AudioUnit、AVFoundation |
-| 系统集成 | SystemConfiguration、ServiceManagement、Contacts、UserNotifications、Keychain |
-| 远程管理 | Network framework、CryptoKit AES-256-GCM、私有局域网、Tailscale |
-| eUICC 与 VoWiFi | patched lpac 2.3.0、APDU transport、IKEv2/EAP-AKA、ESP NAT-T、IMS SIP/SMS |
+### 构建并打包应用
 
-## 构建与测试
+```bash
+./Tools/package_swiftui.sh
+```
 
-请在仓库根目录执行命令。项目和发布脚本仅面向 arm64。
+脚本会自动编译主应用、`SMAppService` 系统助手（以及旧版 IKE 助手）和内置 `lpac`，拷贝资源、清理扩展属性、执行 ad hoc 签名并校验应用包，最终输出：
 
-### 聚焦测试
+```text
+dist/EC25 Toolbox.app
+```
 
-通过 `xcode-select`/`xcrun` 解析当前 Xcode 与 SDK 路径，不要硬编码安装位置；执行前确认解析到的是 MacOSX 27 SDK：
+> [!NOTE]
+> 本地构建仅面向 Apple Silicon（`arm64`），采用 ad hoc 签名且未经 Apple 公证。涉及系统助手（`SMAppService`）注册、批准与升级的完整流程需要在正式签名的分发包上验收。
+
+### 运行测试
+
+运行前请确认当前 `xcode-select` 指向包含 macOS 27 SDK 的 Xcode：
 
 ```bash
 export DEVELOPER_DIR="$(xcode-select -p)"
@@ -157,21 +136,7 @@ case "$MACOS_SDK" in *MacOSX27*.sdk) ;; *) echo "Expected a MacOSX27 SDK, got: $
   -Xswiftc "$DEVELOPER_DIR/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins"
 ```
 
-内置 lpac 协议测试还需要设置 `EC25_TEST_LPAC_PATH`，指向兼容的 lpac 可执行文件。
-
-### 打包应用
-
-```bash
-./Tools/package_swiftui.sh
-```
-
-脚本会构建应用、旧版 IKE helper 和 SMAppService system helper，构建内置 lpac，复制资源，清理扩展属性，应用 ad hoc 签名，校验 bundle，并输出：
-
-```text
-dist/EC25 Toolbox.app
-```
-
-本地包为 ad hoc 签名且未公证。helper 的注册、批准、升级和卸载必须在正确签名的分发构建上验收。
+如需运行内置 `lpac` 协议测试，请额外将环境变量 `EC25_TEST_LPAC_PATH` 指向已构建的 `lpac` 可执行文件。
 
 ### 生成发布归档
 
@@ -181,123 +146,98 @@ dist/EC25 Toolbox.app
 swift Tools/ec25.swift release --no-build
 ```
 
-应用、归档、校验和及其他生成发布产物统一放在被忽略的 `dist/` 目录。
+生成的 `.app`、`.dmg`、`.zip` 和 SHA-256 校验文件统一输出到被 Git 忽略的 `dist/` 目录。
 
-### GitHub Actions
+## 技术栈
 
-向 main 推送提交和发起 PR 时运行 arm64 测试。发布前，更新应用 Info.plist 的版本和中英文更新日志，再向 main 推送标题严格为 `chore(release): <版本>` 的提交。补丁号为 0 时用两段式对外版本。测试和打包通过后，工作流为该提交打标签，并发布 DMG、ZIP 和 SHA-256 校验文件。
+| 领域 | 主要技术 |
+| :--- | :--- |
+| 语言与构建 | Swift 6.2、Swift Package Manager、macOS 27 SDK、轻量 C 加密桥接 |
+| 界面 | SwiftUI、AppKit、SF Symbols、MapKit、Charts |
+| 硬件与音频 | IOKit、IOUSBHost、CoreAudio、AudioUnit、AVFoundation |
+| 系统集成 | ServiceManagement（`SMAppService`）、SystemConfiguration、Contacts、UserNotifications、Keychain |
+| 远程管理 | Network framework、CryptoKit（AES-256-GCM）、私有局域网、Tailscale |
+| eUICC 与 VoWiFi | 适配版 `lpac` 2.3.0、AT APDU 通道、IKEv2/EAP-AKA、ESP NAT-T、IMS SIP 与短信 |
 
 ## 架构
 
-```text
-NSStatusItem / NSPopover / 原生 NSWindow
-                    |
-      SwiftUI + ModemSessionCoordinator
-                    |
-       每个物理模块一个 ModemStore
-                    |
-        +-----------+---------------------+
-        |                                 |
- 直连 EC25Transport                加密 remote v2
-        |                        AT / events / NMEA / audio
- IOKit / IOUSBHost                        |
-        |                                 |
-        +---------------- EC25 模块 ------+
-        |                    |            |
- CoreAudio / AudioUnit   USB NMEA      AT / APDU
-        |                                  |
-     通话与录音             eUICC / ISIM / USIM
-                                           |
-                   lpac ndJSON APDU/HTTP --+
-                                           |
-                 AKA -- IKEv2/EAP-AKA -- ESP NAT-T
-                                           |
-                                     IMS SIP 与短信
+```mermaid
+flowchart TD
+    UI["菜单栏弹窗与独立窗口（SwiftUI + AppKit）"]
+    Coord["ModemSessionCoordinator"]
+    Store["按 IMEI 索引的单模块会话（ModemStore）"]
+    Direct["USB 直连通道（IOKit / IOUSBHost）"]
+    Remote["加密远程协议 v2（局域网 / Tailscale，AES-256-GCM）"]
+    Modem["EC25 / EC21 / DJI USB 模块"]
+    Audio["双向通话音频与录音（CoreAudio / AudioUnit）"]
+    GNSS["USB NMEA 与地图展示"]
+    APDU["AT / APDU 通道"]
+    LPAC["内置 lpac 2.3.0（eUICC / eSTK）"]
+    VoWiFi["VoWiFi 客户端（AKA / IKEv2 / ESP NAT-T / IMS 短信）"]
+    Helper["SMAppService 系统助手（特权 IKE 与网络配置）"]
 
- IKE / SystemConfiguration <-> 受限 SMAppService system helper
+    UI --> Coord --> Store
+    Store --> Direct --> Modem
+    Store --> Remote --> Modem
+    Modem --> Audio
+    Modem --> GNSS
+    Modem --> APDU
+    APDU --> LPAC
+    APDU --> VoWiFi
+    VoWiFi <--> Helper
 ```
 
-`ModemSessionCoordinator` 负责发现、选择、共享设置、模块备注和通知路由。每个物理模块拥有一个长期存在的 `ModemStore`，串行化该模块的 AT、轮询、短信和通话操作。可选 QDC507 后端使用独立且绑定物理模块的 ADB 通道。弹窗和独立窗口共享应用状态但保持独立导航；剪贴板、录音、菜单栏状态项和系统助手操作仍留在所属 Mac 上。
+`ModemSessionCoordinator` 统一管理设备发现、多模块切换、共享设置和通知路由；每个物理模块拥有独立的 `ModemStore`，切换当前查看的模块不会中断其他模块的后台轮询、短信接收或通话。远程客户端通过协议 v2（AES-256-GCM 加密、60 秒防重放窗口、钥匙串存储配对密钥）连接私有局域网（`48525`）或 Tailscale（`48526`），服务端不会主动向公网暴露端口。
 
 ## 数据与隐私
 
-本地短信归档位置：
-
-```text
-~/Library/Application Support/EC25 Toolbox/Messages/messages-v3.json
-```
-
-可选的可合并 iCloud Drive 备份位置：
-
-```text
-iCloud Drive/EC25 Toolbox/Backups
-```
-
-通话录音和导入的铃声保留在本地 Application Support，不通过远程管理或 iCloud 短信备份上传。远程配对密钥和保存的 SIM PIN 使用 macOS 钥匙串。activation data、APDU、bound-profile-package、PIN、私密短信和电话号码字段会在面向用户的诊断中脱敏或排除。
-
-启用 QDC507 后，其运行时缓存位于 `~/Library/Application Support/EC25 Toolbox/VoiceRuntime/`，不会内置、上传或同步。复制到模块临时存储的运行时文件会在模块重启后消失。
-
-## 远程管理
-
-直连模块的 Mac 可在以下端口提供加密服务：
-
-- 私有局域网地址：`48525`
-- Tailscale `100.64.0.0/10` 地址：`48526`
-
-请求使用 AES-256-GCM、60 秒有效期、重放保护和钥匙串配对密钥。服务不会主动绑定公网地址。协议 v2 传输模块事件、USB NMEA 和有界 8 kHz 双向通话音频帧；确认修改 USB 身份并重启后，重新连接的客户端可请求直连宿主重建完整模块会话。
+- **本地短信归档**：保存在 `~/Library/Application Support/EC25 Toolbox/Messages/messages-v3.json`，按 SIM 卡（EID 与 ICCID）隔离，把同一张 SIM 卡换到别的模块上也能继续查看历史记录。
+- **可选 iCloud Drive 备份**：可将可合并的短信备份同步到 `iCloud Drive/EC25 Toolbox/Backups`。
+- **通话录音与铃声**：仅保存在本机 Application Support 目录，不会上传到 iCloud，也不会通过远程管理传出。
+- **凭据与脱敏**：远程配对密钥和已保存的 SIM PIN 存放在 macOS 钥匙串中；激活码、APDU、PIN、短信正文和电话号码等敏感内容在诊断日志中会被脱敏或排除。
+- **可选 QDC507 缓存**：启用后下载的运行时文件仅缓存在 `~/Library/Application Support/EC25 Toolbox/VoiceRuntime/`，不上传也不同步。
 
 ## 项目结构
 
 ```text
 Package.swift                         SwiftPM 包定义
-Sources/EC25Toolbox/                  主应用与功能代码
-Sources/EC25IKEHelper/                旧版特权 IKE helper
-Sources/EC25IKEHelperProtocol/       旧版 helper 协议
-Sources/EC25SystemHelper/             SMAppService system helper
-Sources/EC25SystemHelperProtocol/     已校验的 system-helper 边界
-Sources/CVoWiFiCrypto/                C 加密桥接
-Tests/EC25ToolboxTests/               聚焦 XCTest 与 Swift Testing 覆盖
-Resources/                            Info.plist、本地化和应用图标
-ThirdParty/lpac/                      vendored、patched 的 lpac 2.3.0 源码
-ThirdParty/MaVo-NOTICE.md             可选运行时来源与许可边界
-Docs/                                 功能与兼容性说明
-Tools/package_swiftui.sh              构建、打包、签名和校验脚本
-Tools/ec25.swift                      发布归档工具
-README.md / README_ZH.md              英文与简体中文文档
-CHANGELOG.md / CHANGELOG_ZH.md        相对远端基线的净变化
-LICENSE                               GNU AGPL v3 许可证文本
+Sources/EC25Toolbox/                  主应用与各功能模块
+Sources/EC25SystemHelper/             SMAppService 特权系统助手
+Sources/EC25SystemHelperProtocol/     系统助手的 XPC 校验边界
+Sources/EC25IKEHelper/                旧版特权 IKE 助手（兼容回退）
+Sources/EC25IKEHelperProtocol/        旧版助手协议
+Sources/CVoWiFiCrypto/                VoWiFi 所需的 C 加密桥接
+Tests/EC25ToolboxTests/               XCTest 与 Swift Testing 测试套件
+Resources/                            Info.plist、多语言本地化与应用图标
+ThirdParty/lpac/                      内置并适配的 lpac 2.3.0 源码
+ThirdParty/                           上游许可证与来源声明
+Docs/                                 AT 指令参考、eSTK 功能对齐说明与截图
+Tools/package_swiftui.sh              构建、打包、签名与校验脚本
+Tools/ec25.swift                      发布归档辅助工具
 ```
 
-内置 lpac 源码基于 commit `c2fcf5e4b21c712d54e35a11da2ad9ad134fb821`（`v2.3.0`）。EC25 专用修改见 [`ThirdParty/lpac/EC25_PATCHES.md`](ThirdParty/lpac/EC25_PATCHES.md)。
+## 相关文档
+
+- [CHANGELOG_ZH.md](CHANGELOG_ZH.md)：版本更新记录
+- [Docs/AT_COMMANDS.md](Docs/AT_COMMANDS.md)：应用使用的 AT 指令参考（英文）
+- [Docs/ESTK_FEATURE_PARITY.md](Docs/ESTK_FEATURE_PARITY.md)：eSTK 与 eUICC 功能对照及 macOS 边界（英文）
+- [ThirdParty/lpac/EC25_PATCHES.md](ThirdParty/lpac/EC25_PATCHES.md)：对内置 `lpac` 2.3.0（`c2fcf5e4b21c712d54e35a11da2ad9ad134fb821`）的修改说明
+- [ThirdParty/MaVo-NOTICE.md](ThirdParty/MaVo-NOTICE.md)：可选 QDC507 语音运行时来源与 GPL-2.0 说明
 
 ## 第三方组件与参考
 
-- [lpac](https://github.com/estkme-group/lpac)：内置 LPA 与 eUICC 实现。
+- [lpac](https://github.com/estkme-group/lpac)：内置并经过适配的 LPA 与 eUICC 实现（`v2.3.0`）。
 - [OpenEUICC](https://github.com/estkme-group/openeuicc)：eUICC 流程与兼容性参考。
-- [EasyLPAC](https://github.com/creamlike1024/EasyLPAC)：桌面 eUICC 元数据和交互参考。
+- [EasyLPAC](https://github.com/creamlike1024/EasyLPAC)：桌面端 eUICC 元数据与交互参考。
 - [ec25-manager](https://github.com/Nickspace114514/ec25-manager)：早期 EC25 macOS 管理思路参考。
-- [MaVo](https://github.com/moluncn/mavo)：单独下载、固定提交的 QDC507 运行时来源，不内置或 vendored。
-- [vowifi-go](https://github.com/boa-z/vowifi-go) 与 [vohive-collection](https://github.com/hzlmy2002/vohive-collection)：实验性 VoWiFi 工作的部分参考。
+- [MaVo](https://github.com/moluncn/mavo)：可选且按需单独下载的 QDC507 语音运行时来源（未内置，也不包含在仓库源码中）。
+- [vowifi-go](https://github.com/boa-z/vowifi-go) 与 [vohive-collection](https://github.com/hzlmy2002/vohive-collection)：实验性 VoWiFi 实现的部分参考。
 
-修改或再分发前请检查 `ThirdParty/lpac/LICENSES`、`ThirdParty/lpac/REUSE.toml`、`ThirdParty/EasyLPAC-LICENSE`、`ThirdParty/VoWiFi-NOTICE.md`、`ThirdParty/MaVo-NOTICE.md` 和 `ThirdParty/MaVo-MIT-LICENSE`。单独下载的内核模块还具有独立的 GPL-2.0 义务。
-
-## 安全与限制
-
-- 仅使用本应用管理你有权管理的设备、订阅、网络和账户。
-- 修改 eSIM Profile 或模块 USB 配置前，保留运营商支持的恢复方式。
-- 不要把 VoWiFi 或实验性通话音频用于普通语音或紧急通信保障。
-- USB 配置变化可能导致模块断开并重新枚举。
-- 加载可选 QDC507 内核模块不会持久化写入，但可能使不兼容模块崩溃或重启；不得绕过型号、root、内核、身份、完整性和所有权检查。
-- 实际行为取决于模块固件、SIM/eUICC、运营商开通状态、macOS 版本和接入网络。
-- 构建和自动化测试成功不代表真实硬件、运营商、eSIM 服务商、系统助手部署、双 Mac 远程媒体或端到端 VoWiFi 已通过验收。
-
-## 更新日志
-
-27.2 的变更见 [CHANGELOG_ZH.md](CHANGELOG_ZH.md)。
+修改或再分发本项目前，请检查 `ThirdParty/` 下的许可证与声明文件（`ThirdParty/lpac/LICENSES`、`ThirdParty/lpac/REUSE.toml`、`ThirdParty/EasyLPAC-LICENSE`、`ThirdParty/VoWiFi-NOTICE.md`、`ThirdParty/MaVo-NOTICE.md` 和 `ThirdParty/MaVo-MIT-LICENSE`）。
 
 ## 许可证
 
-EC25 Toolbox 使用 [GNU Affero General Public License v3](LICENSE)。Vendored 组件、参考实现和单独下载的运行时文件保留各自上游条款；再分发前请检查 `ThirdParty/` 下的通知与许可证文件。
+EC25 Toolbox 采用 [GNU Affero General Public License v3](LICENSE) 许可证。内置组件、参考实现和按需单独下载的运行时文件仍遵守各自的上游条款。
 
 ## AI 辅助开发
 

@@ -9,154 +9,120 @@
 <h1 align="center">EC25 Toolbox</h1>
 
 <p align="center">
-  面向 EC25 类蜂窝模块、短信、通话、GNSS、网络、eUICC 与远程管理的原生 macOS 控制中心
-
-  A native macOS control center for EC25-class cellular modems, messaging, calls, GNSS, networking, eUICC, and remote management
+  A native macOS menu bar app for managing EC25-class cellular USB modems, SMS, voice calls, GNSS, networking, eSIMs, and remote access.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/platform-macOS%2026%2B-lightgrey" alt="Platform: macOS 26 or later">
+  <img src="https://img.shields.io/badge/macOS-26%2B%20(Apple%20Silicon)-lightgrey" alt="Platform: macOS 26 or later on Apple Silicon">
   <img src="https://img.shields.io/badge/Swift-6.2-orange" alt="Swift 6.2">
   <img src="https://img.shields.io/badge/version-27.2-blue" alt="Version 27.2">
-  <img src="https://img.shields.io/badge/eSTK%20%26%20VoWiFi-experimental-yellow" alt="eSTK and VoWiFi are experimental">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-blue" alt="AGPL-3.0-only license"></a>
 </p>
 
-EC25 Toolbox is a native macOS menu bar utility for Quectel EC25 and EC21, compatible Baiwang USB modems, and compatible first-generation DJI Cellular Dongle (LTE USB Modem) hardware. It communicates through IOKit and IOUSBHost and combines modem status, SMS, calls, SIM security, GNSS, networking, remote management, eUICC operations, and experimental VoWiFi in one SwiftUI application.
-
-Current source version: **27.2** · Bundle identifier: **`ing.fuyaoskyrocket.ec25toolbox`**
+EC25 Toolbox is a native macOS menu bar utility and standalone desktop app for Quectel EC25 and EC21 modules, compatible Baiwang USB modems, and compatible first-generation DJI Cellular Dongle (LTE USB Modem) hardware. Built with SwiftUI, AppKit, IOKit, and IOUSBHost, it communicates directly with your USB modem without Electron, Node.js, or libusb. It brings signal diagnostics, SMS, voice calls, GPS, USB networking, encrypted remote management, eUICC profile tools, and experimental VoWiFi into one native app.
 
 > [!WARNING]
-> **eSTK/eUICC, VoWiFi, and the optional QDC507 voice runtime are experimental.** Firmware, eUICC, SIM, carrier, access-network, and hardware differences can cause failures or data loss. Back up critical data and keep an independent recovery path before changing profiles, module configuration, or voice-routing state.
+> **eSTK/eUICC, VoWiFi, and the optional QDC507 voice runtime are experimental.** Behavior depends on modem firmware, SIM/eUICC hardware, carriers, and network policies, with no guarantee of reliability, compatibility, availability, or data integrity. Back up important data and keep an independent recovery method before changing eSIM profiles, USB identities, or voice-routing settings. Do not rely on VoWiFi or modem call audio for emergency calling.
 
-> [!NOTE]
-> This README describes the current source tree and its focused automated coverage. Build and test results do not constitute hardware, carrier, eSIM-provider, remote-media, system-helper deployment, or end-to-end VoWiFi acceptance.
+## Features
 
-## 项目优势与特点 | Project Advantages and Key Features
-
-- **纯 SwiftUI 界面 / Pure SwiftUI UI** — 界面页面以 SwiftUI 为主体，使用原生 `TabView`、`NavigationSplitView`、SF Symbols、系统控件和本地化资源；仅在菜单栏、`NSPopover`、原生窗口及系统服务等 macOS 集成边界使用轻量 AppKit bridge。The user-facing page layer is SwiftUI-first and stays within native Apple UI patterns, with AppKit limited to system-integration boundaries.
-- **原生 Liquid Glass / Native Liquid Glass** — 采用系统拥有的 `tabBarOnly` Tab 表面、`glassEffect`、原生 popover 材质和透明标题栏，让菜单栏 popover 与独立窗口保持 macOS 原生的 Liquid Glass 交互。It avoids web-style chrome and layered fake glass in favor of the system Liquid Glass surface and interaction model.
-- **纯原生 macOS / Fully Native macOS** — 使用 Swift、SwiftUI、AppKit、IOKit、IOUSBHost、CoreAudio、AudioUnit、Network 和 ServiceManagement 等 Apple 原生技术栈；不依赖 Electron、Node.js、libusb 或浏览器运行时。The application is a native macOS utility rather than an Electron, Node.js, libusb, or web-runtime wrapper.
-- **DJI Cellular 模块与 TD-LTE 无线数据终端管理 / DJI Cellular Dongle and TD-LTE Wireless Data Terminal Management** — 支持兼容的第一代 DJI Cellular Dongle（LTE USB Modem；TD-LTE 无线数据终端）识别、USB VID/PID 身份修改，以及修改后的模块管理。The native transport recognizes DJI `2ca3:4006` and EC25 `2c7c:0125`; after a supported identity-only conversion, the same management stack continues to provide modem status, SMS, calls, GNSS, networking, module configuration, eUICC, and remote-management features.
-- **可逆的 USB 身份修改 / Reversible USB Identity Modification** — 所有修改都经过用户确认，并保留原始接口标志；应用先备份 `QCFG` 配置，再执行重启、重新连接、目标验证和失败回滚。This is a configuration-level VID/PID conversion, not firmware flashing or physical hardware modification.
-- **IMEI 索引的多模块管理 / IMEI-Indexed Multi-Modem Management** — 每个物理模块拥有独立的长期 `ModemStore`，连接后使用 IMEI 作为稳定模块索引，分别维护设备选择、备注、绑定状态、短信、通话和通知来源。Each physical modem keeps an independent session and persistent management context instead of sharing mutable state across devices.
-- **完整的蜂窝工作流 / End-to-End Cellular Workflow** — 从原生 USB AT 通信、信号与网络状态，到 SMS、电话、GNSS、音频、eUICC/eSTK、VoWiFi 实验客户端和加密远程管理，EC25 Toolbox 将常用蜂窝模块能力集中在一个 macOS 菜单栏工具中。Experimental eSTK/eUICC, VoWiFi, and optional QDC507 voice-runtime paths remain explicitly hardware-, firmware-, carrier-, and provider-dependent.
-- **稳定的原生桌面体验 / Predictable Native Desktop Surfaces** — 菜单栏 popover 固定为 `640×700 pt`，独立窗口固定为 `993×827 pt`，窗口侧栏固定为 `216 pt`，并通过九个原生主 Tab 提供 Overview、Phone、Messages、GNSS、Network、eSTK、VoWiFi、Terminal 和 Settings。Both surfaces keep independent navigation state and use localized, searchable settings-style presentation.
-
-## Current capabilities
-
-- Discovers EC25-compatible `2c7c:0125`, EC21 `2c7c:0121`, and original first-generation DJI `2ca3:4006` through the native USB transport.
-- Provides a confirmation-gated USB identity workflow that preserves reported interface flags, backs up configuration, restarts and verifies the module, and rolls back on failure when the reported composition is supported. It does not flash firmware or change physical hardware.
-- Uses one long-lived, IMEI-indexed `ModemStore` per physical module. Device selection, notes, bind/unbind state, complete deletion of retained unbound entries, SIM-scoped content, and module-routed notifications remain separate for each module.
-- Uses a continuous AT input reader with line framing, prompt handling, final-response collection, unsolicited-event classification, and reconnect-aware event delivery. Command transactions and modem events no longer compete for the USB input pipe.
-- Displays cellular identity, signal and registration state, radio quality, serving-cell data, SIM state, PDP/APN profiles, USB networking, and module configuration.
-- Reads, sends, deletes, and polls text and PDU-mode SMS. GSM 7-bit, UCS2, concatenation, binary-message classification, verification-code extraction, attributed links, notifications, and schema-v3 logical/transport archives are included.
-- Provides deterministic call state, caller identity merging, Contacts lookup, call history, DTMF, automatic-answer inspection, read-only SIM phonebook capability probing, and a native call surface with a persistent keypad.
-- Provides native bidirectional call audio with endpoint matching, per-device sample rates, bounded resampling, preflight checks, microphone/output selection, mute and speaker controls, imported ringtones, and local recordings. System Audio input is direct-host-only and excludes the app's own playback.
-- Provides GNSS source fallback, USB NMEA parsing, location history, MapKit presentation, network-interface and route diagnostics, traffic history, recovery policy, diagnostic snapshots, date/time display preferences, appearance selection, and a scoped SMAppService/XPC system helper.
-- Supports encrypted remote management on approved private LAN and Tailscale addresses, including unsolicited modem events, USB NMEA relay, bounded 8 kHz duplex call-audio frames, and full host-session repair after a confirmed USB-identity-changing reboot.
-- Provides a fixed `640×700 pt` menu bar popover and a fixed `993×827 pt` standalone window with an independent `216 pt` sidebar. Both surfaces expose all nine primary sections: Overview, Phone, Messages, GNSS, Network, eSTK, VoWiFi, Terminal, and Settings.
-- Uses native `tabBarOnly` navigation, page-local search, shared parameter grids, localized empty states, and independent popover/window navigation selections.
-- Bundles a patched lpac 2.3.0 executable for eSTK/eUICC operations; users do not need to install lpac separately.
+- **Plug-and-Play Multi-Modem Management** — Automatically detects supported USB modems and tracks each physical module by IMEI, keeping notes, selection state, notifications, and hardware settings separate across multiple plugged-in devices.
+- **Reversible DJI ↔ EC25 USB Identity Switching** — Lets you switch compatible first-generation DJI Cellular Dongles between their original DJI identity (`2ca3:4006`) and the standard EC25 identity (`2c7c:0125`) after confirmation, with automatic configuration backup, reboot verification, and rollback on failure. This only adjusts USB configuration and never flashes firmware.
+- **Messages (SMS)** — Read, send, delete, and search text and multipart SMS messages (GSM 7-bit and UCS2), with automatic verification-code detection and one-click copy, clickable links and phone numbers, local archiving by SIM, and optional iCloud Drive backup.
+- **Voice Calls and Native Audio** — Place and receive calls with a built-in dialpad, caller ID and Contacts lookup, call history, DTMF tones, local call recording, and custom ringtones. Handles two-way call audio natively through CoreAudio with microphone/speaker selection, mute, and direct-host System Audio input.
+- **Cellular, GNSS, and USB Networking** — Inspect signal quality, serving-cell details, SIM PIN security, and APN profiles; view live GPS/NMEA location and history on Apple Maps; monitor USB network interfaces, traffic history, and DHCP recovery; or run commands directly in the built-in AT terminal.
+- **Encrypted Remote Management** — Control a modem plugged into another Mac over a private LAN (port `48525`) or Tailscale (port `48526`) using AES-256-GCM encryption, forwarding modem events, GNSS data, and two-way call audio.
+- **Built-in eUICC and Experimental VoWiFi** — Bundles a patched `lpac` 2.3.0 executable for removable eSIM/eUICC management (no separate `lpac` install required), plus an in-app experimental VoWiFi client for receiving IMS SMS.
 
 ## Screenshots
-
-The screenshots below show the English menu bar popover, standalone settings window, live call surface, and compact floating call panel.
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="Docs/Assets/ec25-toolbox.png" alt="EC25 Toolbox English menu bar popover showing Overview" width="100%">
+      <img src="Docs/Assets/ec25-toolbox.png" alt="EC25 Toolbox menu bar popover showing Overview" width="100%">
       <br><sub>Menu bar popover · Overview</sub>
     </td>
     <td align="center" width="50%">
-      <img src="Docs/Assets/ec25-toolbox-window.png" alt="EC25 Toolbox English standalone settings window" width="100%">
+      <img src="Docs/Assets/ec25-toolbox-window.png" alt="EC25 Toolbox standalone window showing Settings" width="100%">
       <br><sub>Standalone window · Settings</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="Docs/Assets/call.png" alt="EC25 Toolbox English live call surface with audio controls and DTMF keypad" width="54%">
-  <br><sub>Live call surface · audio controls, recording status, and DTMF keypad</sub>
+  <img src="Docs/Assets/call.png" alt="EC25 Toolbox live call surface with audio controls and DTMF keypad" width="54%">
+  <br><sub>Live call view · audio controls, recording status, and DTMF keypad</sub>
 </p>
 
 <p align="center">
   <img src="Docs/Assets/call-window.png" alt="EC25 Toolbox compact floating live call panel" width="720">
-  <br><sub>Compact floating call panel</sub>
+  <br><sub>Floating live call panel</sub>
 </p>
 
-## DJI Cellular Dongle compatibility
+## Supported Hardware
 
-EC25 Toolbox originally began as a way to reuse the LTE USB modem inside the first-generation [DJI Cellular Dongle (LTE USB Modem)](https://store.dji.com/uk/product/dji-cellular-dongle-lte-usb-modem). The transport recognizes both `2ca3:4006` and `2c7c:0125`. When the device reports a supported `QCFG usbcfg` composition, Settings can switch between the EC25-compatible and original DJI identities using the same backup, restart, verification, and rollback pipeline as other module configuration changes.
+| Hardware | USB VID:PID | Support Status |
+| :--- | :--- | :--- |
+| Quectel EC25 & compatible Baiwang USB modems | `2c7c:0125` | Full feature set (subject to firmware and carrier support) |
+| First-generation [DJI Cellular Dongle (LTE USB Modem)](https://store.dji.com/uk/product/dji-cellular-dongle-lte-usb-modem) | `2ca3:4006` / `2c7c:0125` | Recognized natively; supports reversible USB identity switching when the module reports a compatible USB composition |
+| Quectel EC21 | `2c7c:0121` | Basic AT queries verified on EC21-EUX; USB identity/interface switches are read-only and module presets are disabled; voice, eUICC, VoWiFi, and USB networking are unverified |
 
-The USB ID alone does not prove compatibility. Firmware, USB composition, interface numbering, endpoints, and AT behavior must match the transport's expectations. This is a community hardware-reuse path, not an official DJI mode; DJI Cellular Dongle 2 has not been validated. The source-level flow is covered by focused tests, but real-device acceptance is still required.
+Matching a USB ID alone does not guarantee full compatibility; actual behavior depends on firmware, USB interface layout, and carrier provisioning. DJI Cellular Dongle 2 is not supported.
 
-## EC21 compatibility
-
-The USB AT channel and basic queries were tested by the contributor on an EC21-EUX. EC21 USB identity and interface switches are read-only, and module presets are unavailable. Voice, eUICC, VoWiFi, and USB networking remain unverified on EC21.
-
-## Experimental features
-
-### Optional QDC507 module voice runtime
-
-Some QDC507 firmware reports `AT+QPCMV=?` support but rejects `AT+QPCMV=1,2`. For that specific case, Settings provides a separate opt-in backend based on the [MaVo](https://github.com/moluncn/mavo) runtime pinned to commit `0443dfdaf8aec086fd76ba2ee9152fd908114524`.
-
-The application does not bundle these artifacts. After explicit consent, it downloads and verifies the three deployed files plus the upstream manifest, GPL-2.0 text, and report, using exact sizes and SHA-256 values. The cache is kept under Application Support. After separate ADB and preparation confirmations, the native IOKit/IOUSBHost client binds to the same physical module, requires root and exactly Linux `3.18.44`, copies files to module temporary storage, and starts the owned route helper only for an active call. The kernel modules are not hot-unloaded.
-
-This path preserves the current VID/PID and unrelated USB functions, enables only the missing ADB/UAC functions, and verifies `IMS=1` and `volte_disable=0`. It is direct-device-only, does not flash firmware or persist runtime files on the module, and has not passed real-device or carrier-call acceptance. See [`ThirdParty/MaVo-NOTICE.md`](ThirdParty/MaVo-NOTICE.md) for hashes, source-correspondence limits, licensing, and redistribution obligations.
+## Experimental Features
 
 ### eSTK and eUICC
 
-The eSTK page uses the bundled lpac source through an ndJSON standard-I/O bridge and the modem's APDU channel. Depending on firmware, it uses `AT+CCHO`/`AT+CGLA`/`AT+CCHC` or falls back to `AT+CSIM`.
+Manages removable eUICC/eSIM cards through the bundled patched `lpac` 2.3.0 executable over the modem's AT APDU channel (`AT+CCHO`/`AT+CGLA`/`AT+CCHC`, falling back to `AT+CSIM`). Supports chip inspection, profile listing/switching/deletion, importing activation codes from the clipboard or QR images, SM-DS discovery, default SM-DP+ configuration, and notification handling. Custom labels, phone numbers, and tags are saved locally by EID and ICCID rather than written to the card. See [`Docs/ESTK_FEATURE_PARITY.md`](Docs/ESTK_FEATURE_PARITY.md) for feature details.
 
-The current UI and transport cover eUICC detection, chip information, EID/EUICCInfo2/EUM/CI inspection, profile listing and management, activation-code import from clipboard or QR image, SM-DS discovery, default SM-DP+ management, notification processing, APDU diagnostics with redaction, and configurable APDU compatibility settings. Profile labels, phone numbers, and tags are stored locally by EID and ICCID and are not written to the card.
+### VoWiFi (IMS SMS)
 
-Profile downloads, switching, deletion, notification processing, and recovery remain dependent on the card, firmware, bridge, and provider.
+An in-app experimental client that runs USIM/ISIM authentication, IKEv2/EAP-AKA, ESP NAT-T, P-CSCF discovery, and IMS registration to receive SMS over Wi-Fi. It is not macOS system Wi-Fi Calling: it does not create a system VPN, does not route system network traffic, and does not support voice or emergency calls.
 
-### VoWiFi and IMS messaging
+### Optional QDC507 Voice Runtime
 
-The experimental VoWiFi implementation performs USIM/ISIM access, AKA, IKEv2/EAP-AKA, ESP NAT traversal, P-CSCF discovery, IMS registration, and IMS SMS processing inside EC25 Toolbox.
+Some QDC507 modules report support for `AT+QPCMV=?` but reject `AT+QPCMV=1,2` during voice setup. For those modules, Settings offers an opt-in voice backend powered by [MaVo](https://github.com/moluncn/mavo). The runtime files are not bundled in this app; after explicit confirmation, EC25 Toolbox downloads and verifies pinned files into local Application Support and loads them into the directly connected rooted module's temporary memory (Linux `3.18.44` required) without flashing or persisting anything on the modem. Real-device carrier-call verification has not been completed. See [`ThirdParty/MaVo-NOTICE.md`](ThirdParty/MaVo-NOTICE.md) for checksums, licensing, and redistribution terms.
 
-It is not macOS system Wi-Fi Calling, does not create a system VPN, and does not provide voice or emergency calling. Carrier provisioning, ePDG policy, SIM contents, NAT traversal, and IMS security requirements can prevent registration or message delivery.
+## Requirements and Permissions
 
-## Requirements and permissions
+**Requirements**
 
-- macOS 26 or later
-- Xcode containing the macOS 27 SDK
-- Swift 6.2 or later
-- A modem with a readable EC25-style AT interface and a supported USB identity: EC25-compatible `2c7c:0125`, EC21 `2c7c:0121`, or original first-generation DJI `2ca3:4006`
+- Apple Silicon Mac (`arm64`) running macOS 26 or later
+- Xcode with the macOS 27 SDK and Swift 6.2+ (to build from source)
+- A supported USB modem with an accessible EC25-style AT interface
 
-The optional QDC507 backend additionally requires a directly connected rooted module, exactly Linux `3.18.44`, user-approved ADB access, and network access for the one-time pinned runtime download. It is not used by the standard `QPCMV` backend.
+No Homebrew, Node.js, Electron, libusb, Android platform-tools, or separately installed `lpac` binary is required.
 
-Homebrew, Node.js, Electron, libusb, Android platform-tools, and a separately installed lpac executable are not required.
+**macOS Permissions**
 
-The application uses:
+- **Local Network** — Only needed for encrypted remote management over private LAN or Tailscale.
+- **Contacts** — Used locally to match caller and sender names/avatars.
+- **Notifications** — Requested at launch or in Settings for incoming calls and SMS (never prompted mid-ring).
+- **Microphone** — Only requested when using a physical microphone for call audio.
+- **System Audio Recording** — Only requested when selecting System Audio as call input on a directly connected Mac (excludes the app's own playback).
 
-- **Local Network** for encrypted direct/remote management on approved private LAN or Tailscale endpoints.
-- **Contacts** for local caller and message-sender names.
-- **Notifications** requested at launch or from Settings, never when a call is already ringing.
-- **Microphone** only when a physical microphone is selected for call uplink.
-- **System Audio Recording** only when System Audio is selected; this input is available only for a modem directly connected to the current Mac.
+## Quick Start
 
-## Technology
+Run all commands from the repository root on an Apple Silicon (`arm64`) Mac.
 
-| Area | Main technologies |
-| :--- | :--- |
-| Language and build | Swift 6.2, Swift Package Manager, macOS 27 SDK, focused C bridge code |
-| Interface | SwiftUI, AppKit, SF Symbols, MapKit, Charts |
-| Modem and audio | IOKit, IOUSBHost, CoreAudio, AudioUnit, AVFoundation |
-| System integration | SystemConfiguration, ServiceManagement, Contacts, UserNotifications, Keychain |
-| Remote management | Network framework, CryptoKit AES-256-GCM, private LAN, Tailscale |
-| eUICC and VoWiFi | Patched lpac 2.3.0, APDU transport, IKEv2/EAP-AKA, ESP NAT-T, IMS SIP/SMS |
+### Build and Package the App
 
-## Build and test
+```bash
+./Tools/package_swiftui.sh
+```
 
-Run commands from the repository root. The project and release scripts are arm64-only.
+This compiles the app, the SMAppService system helper (and legacy IKE helper), and the bundled `lpac` binary, packages resources, clears extended attributes, applies ad hoc signing, and outputs:
 
-### Focused tests
+```text
+dist/EC25 Toolbox.app
+```
 
-Resolve the active Xcode and SDK through `xcode-select`/`xcrun` instead of a fixed install path, and check that the SDK is a MacOSX 27 one before running:
+> [!NOTE]
+> Local builds are Apple Silicon (`arm64`) only, ad hoc signed, and not notarized. Features that depend on macOS system-helper approval (`SMAppService`) require a properly signed distribution build for full deployment testing.
+
+### Run Tests
+
+Make sure your active Xcode toolchain provides the macOS 27 SDK before running tests:
 
 ```bash
 export DEVELOPER_DIR="$(xcode-select -p)"
@@ -170,150 +136,111 @@ case "$MACOS_SDK" in *MacOSX27*.sdk) ;; *) echo "Expected a MacOSX27 SDK, got: $
   -Xswiftc "$DEVELOPER_DIR/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins"
 ```
 
-The bundled-lpac protocol test additionally needs `EC25_TEST_LPAC_PATH` to point to a compatible lpac executable.
+To include the bundled `lpac` protocol tests, set `EC25_TEST_LPAC_PATH` to a built `lpac` binary.
 
-### Package the application
+### Create Release Archives
 
-```bash
-./Tools/package_swiftui.sh
-```
-
-The script builds the application, the legacy IKE helper, and the SMAppService system helper; builds the bundled lpac executable; copies resources; removes extended attributes; applies ad hoc signatures; verifies the bundle; and writes:
-
-```text
-dist/EC25 Toolbox.app
-```
-
-The local package is ad hoc signed and not notarized. Helper registration, approval, upgrade, and removal require acceptance with a properly signed distribution build.
-
-### Generate release archives
-
-After packaging:
+After running `./Tools/package_swiftui.sh`:
 
 ```bash
 swift Tools/ec25.swift release --no-build
 ```
 
-Applications, archives, checksums, and other generated release artifacts belong in the ignored `dist/` directory.
+Generated `.app`, `.dmg`, `.zip`, and SHA-256 files are written to the ignored `dist/` directory.
 
-### GitHub Actions
+## Tech Stack
 
-Pushes to main and pull requests run the arm64 test suite. To publish a release, update the app version in Info.plist and add the corresponding sections to both changelogs. Push a commit to main with the exact subject `chore(release): <version>`. Use the two-part display version when the patch number is zero. Once tests and packaging pass, the workflow tags that commit and publishes the DMG, ZIP, and SHA-256 checksums.
+| Area | Technologies |
+| :--- | :--- |
+| Language & Build | Swift 6.2, Swift Package Manager, macOS 27 SDK, focused C crypto bridge |
+| Interface | SwiftUI, AppKit, SF Symbols, MapKit, Charts |
+| Hardware & Audio | IOKit, IOUSBHost, CoreAudio, AudioUnit, AVFoundation |
+| System Integration | ServiceManagement (`SMAppService`), SystemConfiguration, Contacts, UserNotifications, Keychain |
+| Remote Access | Network framework, CryptoKit (AES-256-GCM), private LAN, Tailscale |
+| eUICC & VoWiFi | Patched `lpac` 2.3.0, AT APDU transport, IKEv2/EAP-AKA, ESP NAT-T, IMS SIP/SMS |
 
 ## Architecture
 
-```text
-NSStatusItem / NSPopover / native NSWindow
-                    |
-      SwiftUI + ModemSessionCoordinator
-                    |
-     one ModemStore per physical module
-                    |
-        +-----------+---------------------+
-        |                                 |
- direct EC25Transport            encrypted remote v2
-        |                        AT / events / NMEA / audio
- IOKit / IOUSBHost                        |
-        |                                 |
-        +---------------- EC25 modem -----+
-        |                    |            |
- CoreAudio / AudioUnit   USB NMEA      AT / APDU
-        |                                  |
- calls and recordings        eUICC / ISIM / USIM
-                                           |
-                   lpac ndJSON APDU/HTTP --+
-                                           |
-                 AKA -- IKEv2/EAP-AKA -- ESP NAT-T
-                                           |
-                                     IMS SIP and SMS
+```mermaid
+flowchart TD
+    UI["Menu Bar Popover & Standalone Window (SwiftUI + AppKit)"]
+    Coord["ModemSessionCoordinator"]
+    Store["Per-Modem Session (IMEI-Indexed ModemStore)"]
+    Direct["Direct USB Transport (IOKit / IOUSBHost)"]
+    Remote["Encrypted Remote v2 (LAN / Tailscale, AES-256-GCM)"]
+    Modem["EC25 / EC21 / DJI USB Modem"]
+    Audio["Call Audio & Recording (CoreAudio / AudioUnit)"]
+    GNSS["USB NMEA & MapKit"]
+    APDU["AT / APDU Channel"]
+    LPAC["Bundled lpac 2.3.0 (eUICC / eSTK)"]
+    VoWiFi["VoWiFi Client (AKA / IKEv2 / ESP NAT-T / IMS SMS)"]
+    Helper["SMAppService System Helper (Privileged IKE & Network)"]
 
- IKE / SystemConfiguration <-> scoped SMAppService system helper
+    UI --> Coord --> Store
+    Store --> Direct --> Modem
+    Store --> Remote --> Modem
+    Modem --> Audio
+    Modem --> GNSS
+    Modem --> APDU
+    APDU --> LPAC
+    APDU --> VoWiFi
+    VoWiFi <--> Helper
 ```
 
-`ModemSessionCoordinator` owns discovery, selection, shared settings, module notes, and notification routing. Each physical module has one long-lived `ModemStore` that serializes its AT, polling, SMS, and call operations. The optional QDC507 backend uses a separate physical-module-bound ADB channel. Popover and standalone-window navigation selections are independent while host-local clipboard, recordings, status-item, and helper operations stay on their owning Mac.
+`ModemSessionCoordinator` manages device discovery, multi-modem selection, shared settings, and notification routing, while each physical modem runs in its own isolated `ModemStore` so switching views never interrupts background polling, SMS, or calls on another module. Remote clients connect over protocol v2 (AES-256-GCM, 60-second replay window, Keychain-stored pairing keys) on private LAN (`48525`) or Tailscale (`48526`), and the service never intentionally exposes ports to the public Internet.
 
-## Data and privacy
+## Data and Privacy
 
-Local SMS data is stored at:
+- **Local SMS Archive** — Stored at `~/Library/Application Support/EC25 Toolbox/Messages/messages-v3.json`, scoped by SIM (EID/ICCID) so moving a SIM between modems preserves its history.
+- **Optional iCloud Drive Backup** — Mergeable SMS backups can be saved under `iCloud Drive/EC25 Toolbox/Backups`.
+- **Call Recordings and Ringtones** — Kept strictly in local Application Support and never synced to iCloud or sent over remote management.
+- **Secrets and Redaction** — Remote pairing keys and saved SIM PINs are stored in the macOS Keychain. Activation codes, APDUs, PINs, message bodies, and phone numbers are redacted or excluded from diagnostics.
+- **Optional QDC507 Cache** — If enabled, downloaded runtime files stay in `~/Library/Application Support/EC25 Toolbox/VoiceRuntime/` and are never uploaded or synced.
 
-```text
-~/Library/Application Support/EC25 Toolbox/Messages/messages-v3.json
-```
-
-Optional mergeable iCloud Drive backups are stored under:
-
-```text
-iCloud Drive/EC25 Toolbox/Backups
-```
-
-Call recordings and imported ringtones remain in the local Application Support directory and are not uploaded through remote management or iCloud SMS backups. Remote pairing keys and saved SIM PINs use the macOS Keychain. Activation data, APDUs, bound-profile-package payloads, PINs, and private message or phone-number fields are redacted or excluded from user-facing diagnostics.
-
-If enabled, the QDC507 runtime cache is stored under `~/Library/Application Support/EC25 Toolbox/VoiceRuntime/`; it is not bundled, uploaded, or synchronized. Runtime files copied to module temporary storage disappear after module restart.
-
-## Remote management
-
-A directly connected Mac can expose the encrypted service on:
-
-- port `48525` for private LAN addresses
-- port `48526` for Tailscale `100.64.0.0/10` addresses
-
-Requests use AES-256-GCM authenticated encryption, a 60-second request lifetime, replay protection, and Keychain-backed pairing keys. The service does not intentionally bind to public Internet addresses. Protocol v2 carries modem events, USB NMEA, and bounded 8 kHz duplex call-audio frames. A reconnecting client can ask the direct host to rebuild the complete modem session after a confirmed USB-identity-changing reboot.
-
-## Project layout
+## Project Structure
 
 ```text
 Package.swift                         SwiftPM package definition
-Sources/EC25Toolbox/                  Main application and feature code
-Sources/EC25IKEHelper/                Legacy privileged IKE helper
-Sources/EC25IKEHelperProtocol/       Legacy helper protocol
-Sources/EC25SystemHelper/             SMAppService system helper
-Sources/EC25SystemHelperProtocol/     Validated system-helper boundary
-Sources/CVoWiFiCrypto/                C cryptographic bridge
-Tests/EC25ToolboxTests/               Focused XCTest and Swift Testing coverage
+Sources/EC25Toolbox/                  Main application and feature modules
+Sources/EC25SystemHelper/             SMAppService privileged helper
+Sources/EC25SystemHelperProtocol/     XPC boundary for system helper
+Sources/EC25IKEHelper/                Legacy privileged IKE helper (fallback)
+Sources/EC25IKEHelperProtocol/        Legacy helper protocol
+Sources/CVoWiFiCrypto/                C cryptographic bridge for VoWiFi
+Tests/EC25ToolboxTests/               XCTest and Swift Testing suites
 Resources/                            Info.plist, localizations, and app icon
 ThirdParty/lpac/                      Vendored and patched lpac 2.3.0 source
-ThirdParty/MaVo-NOTICE.md             Optional runtime provenance and license boundary
-Docs/                                 Feature and compatibility notes
-Tools/package_swiftui.sh              Build, package, sign, and verify the app
+ThirdParty/                           Upstream licenses and attribution notices
+Docs/                                 AT command reference, eSTK parity, screenshots
+Tools/package_swiftui.sh              Build, package, sign, and verify script
 Tools/ec25.swift                      Release archive helper
-README.md / README_ZH.md              English and Simplified Chinese documentation
-CHANGELOG.md / CHANGELOG_ZH.md        Net changes from the remote baseline
-LICENSE                               GNU AGPL v3 license text
 ```
 
-The vendored lpac source is based on commit `c2fcf5e4b21c712d54e35a11da2ad9ad134fb821` (`v2.3.0`). EC25-specific changes are documented in [`ThirdParty/lpac/EC25_PATCHES.md`](ThirdParty/lpac/EC25_PATCHES.md).
+## Related Documentation
 
-## Third-party components and references
+- [CHANGELOG.md](CHANGELOG.md) — Version history and net changes
+- [Docs/AT_COMMANDS.md](Docs/AT_COMMANDS.md) — AT command reference used by the app
+- [Docs/ESTK_FEATURE_PARITY.md](Docs/ESTK_FEATURE_PARITY.md) — eSTK/eUICC capabilities and macOS boundaries
+- [ThirdParty/lpac/EC25_PATCHES.md](ThirdParty/lpac/EC25_PATCHES.md) — Patches applied to vendored `lpac` 2.3.0 (`c2fcf5e4b21c712d54e35a11da2ad9ad134fb821`)
+- [ThirdParty/MaVo-NOTICE.md](ThirdParty/MaVo-NOTICE.md) — Optional QDC507 voice runtime provenance and GPL-2.0 obligations
 
-- [lpac](https://github.com/estkme-group/lpac) provides the bundled LPA and eUICC implementation.
-- [OpenEUICC](https://github.com/estkme-group/openeuicc) informs eUICC workflow and compatibility behavior.
-- [EasyLPAC](https://github.com/creamlike1024/EasyLPAC) informs desktop eUICC metadata and interaction behavior.
-- [ec25-manager](https://github.com/Nickspace114514/ec25-manager) provided early EC25 macOS management ideas.
-- [MaVo](https://github.com/moluncn/mavo) provides the separately downloaded, fixed-commit QDC507 runtime artifacts; they are not bundled or vendored.
-- [vowifi-go](https://github.com/boa-z/vowifi-go) and [vohive-collection](https://github.com/hzlmy2002/vohive-collection) are references for parts of the experimental VoWiFi work.
+## Third-Party Components and References
 
-Review `ThirdParty/lpac/LICENSES`, `ThirdParty/lpac/REUSE.toml`, `ThirdParty/EasyLPAC-LICENSE`, `ThirdParty/VoWiFi-NOTICE.md`, `ThirdParty/MaVo-NOTICE.md`, and `ThirdParty/MaVo-MIT-LICENSE` before modifying or redistributing the application. Separately downloaded kernel modules carry independent GPL-2.0 obligations.
+- [lpac](https://github.com/estkme-group/lpac) — Bundled LPA and eUICC implementation (`v2.3.0`, patched).
+- [OpenEUICC](https://github.com/estkme-group/openeuicc) — Reference for eUICC workflows and compatibility.
+- [EasyLPAC](https://github.com/creamlike1024/EasyLPAC) — Reference for desktop eUICC metadata and interactions.
+- [ec25-manager](https://github.com/Nickspace114514/ec25-manager) — Early inspiration for EC25 macOS management.
+- [MaVo](https://github.com/moluncn/mavo) — Optional, separately downloaded QDC507 voice runtime (not bundled or vendored).
+- [vowifi-go](https://github.com/boa-z/vowifi-go) and [vohive-collection](https://github.com/hzlmy2002/vohive-collection) — References for parts of the experimental VoWiFi implementation.
 
-## Safety and limitations
-
-- Use the application only with devices, subscriptions, networks, and accounts you are authorized to manage.
-- Keep a carrier-supported recovery method before modifying eSIM profiles or module USB configuration.
-- Do not rely on VoWiFi or experimental call audio for voice or emergency communications.
-- USB configuration changes can disconnect and re-enumerate the module.
-- Loading optional QDC507 kernel modules is non-persistent but can crash or restart an incompatible module; do not bypass model, root, kernel, identity, integrity, or ownership checks.
-- Behavior varies by modem firmware, SIM/eUICC, carrier provisioning, macOS version, and access network.
-- Build and automated-test success do not prove hardware, carrier, eSIM-provider, system-helper deployment, two-Mac remote media, or end-to-end VoWiFi acceptance.
-
-## Changelog
-
-See [CHANGELOG.md](CHANGELOG.md) for the changes in 27.2.
+Please review the license and notice files under `ThirdParty/` (`ThirdParty/lpac/LICENSES`, `ThirdParty/lpac/REUSE.toml`, `ThirdParty/EasyLPAC-LICENSE`, `ThirdParty/VoWiFi-NOTICE.md`, `ThirdParty/MaVo-NOTICE.md`, and `ThirdParty/MaVo-MIT-LICENSE`) before modifying or redistributing this project.
 
 ## License
 
-EC25 Toolbox is licensed under the [GNU Affero General Public License v3](LICENSE). Vendored components, referenced implementations, and separately downloaded runtime files retain their respective upstream terms; see the notices and license files under `ThirdParty/` before redistribution.
+EC25 Toolbox is licensed under the [GNU Affero General Public License v3](LICENSE). Vendored components, referenced projects, and separately downloaded runtime files remain subject to their respective upstream licenses.
 
 ## AI-Assisted Development
 
-Generative AI was used to assist with coding during the development of this project.
+This project was developed with assistance from generative AI.
 
 [![Vibe PR](https://raw.githubusercontent.com/fenxer/llm-things/main/stickers/vibe-pr.svg)](https://github.com/fenxer/llm-things/blob/main/stickers/vibe-pr.svg)
