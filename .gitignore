@@ -43,9 +43,8 @@
 .LSOverride
 ._*
 
-# Local Codex instructions, handoff notes, and visual QA artifacts
+# Local handoff notes and visual QA artifacts
 /.local/
-/AGENTS.md
 /HANDOFF.md
 /design-qa.md
 
