@@ -15,7 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-26%2B%20(Apple%20Silicon)-lightgrey" alt="平台：macOS 26 或更高版本（Apple Silicon）">
   <img src="https://img.shields.io/badge/Swift-6.2-orange" alt="Swift 6.2">
-  <img src="https://img.shields.io/badge/version-27.2-blue" alt="版本 27.2">
+  <img src="https://img.shields.io/badge/version-27.2.1-blue" alt="版本 27.2.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-blue" alt="AGPL-3.0-only 许可证"></a>
 </p>
 
@@ -117,6 +117,8 @@ EC25 Toolbox 是一款原生 macOS 菜单栏与桌面应用，面向 Quectel EC2
 dist/EC25 Toolbox.app
 ```
 
+运行 `FUYAO_BUILD_PHASE=beta ./Tools/package_swiftui.sh` 可构建独立的 Beta 应用。Beta 保留 SwiftPM 的 Debug 配置与调试符号，默认正式版从同一份源码按 Release 配置编译。打包时通过 Python 3 在签名前写入构建号与应用标识。Beta 的包名以 `.beta` 结尾，应用名为 `EC25 Toolbox Beta`。两个应用共用特权助手与归档数据，请勿同时连接同一台设备。
+
 > [!NOTE]
 > 本地构建仅面向 Apple Silicon（`arm64`），采用 ad hoc 签名且未经 Apple 公证。涉及系统助手（`SMAppService`）注册、批准与升级的完整流程需要在正式签名的分发包上验收。
 
@@ -146,7 +148,7 @@ case "$MACOS_SDK" in *MacOSX27*.sdk) ;; *) echo "Expected a MacOSX27 SDK, got: $
 swift Tools/ec25.swift release --no-build
 ```
 
-生成的 `.app`、`.dmg`、`.zip` 和 SHA-256 校验文件统一输出到被 Git 忽略的 `dist/` 目录。
+归档 Beta 版时，在同一命令前添加 `FUYAO_BUILD_PHASE=beta`。生成的 `.app`、`.dmg`、`.zip` 和 SHA-256 校验文件统一输出到被 Git 忽略的 `dist/` 目录。
 
 ## 技术栈
 

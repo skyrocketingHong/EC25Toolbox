@@ -4,9 +4,20 @@ set -euo pipefail
 
 ROOT_DIR="${0:A:h:h}"
 APP_NAME="EC25 Toolbox"
+if [[ "${EC25_BUILD_CONFIGURATION:-}" == debug ]]; then
+    export FUYAO_BUILD_PHASE="${FUYAO_BUILD_PHASE:-beta}"
+fi
+case "${FUYAO_BUILD_PHASE:-release}" in
+    beta) APP_NAME+=" Beta"; CONFIGURATION=debug ;;
+    release) CONFIGURATION=release ;;
+    *) print -u2 "Expected FUYAO_BUILD_PHASE=beta or release"; exit 2 ;;
+esac
+if [[ "${EC25_BUILD_CONFIGURATION:-$CONFIGURATION}" != "$CONFIGURATION" ]]; then
+    print -u2 "EC25_BUILD_CONFIGURATION must match FUYAO_BUILD_PHASE"
+    exit 2
+fi
 EXECUTABLE_NAME="EC25Toolbox"
 OUTPUT_APP="${EC25_OUTPUT_APP:-${ROOT_DIR}/dist/${APP_NAME}.app}"
-CONFIGURATION="${EC25_BUILD_CONFIGURATION:-release}"
 
 # Locate an Xcode automatically instead of hardcoding a machine-specific
 # path. Same priority as Tools/ec25.swift: DEVELOPER_DIR, the standard
@@ -173,6 +184,7 @@ DEVELOPER_DIR="${DEVELOPER_ROOT}" /usr/bin/xcrun actool \
     --notices \
     --errors
 COPYFILE_DISABLE=1 /usr/bin/ditto --norsrc "${INFO_PLIST}" "${STAGING_APP}/Contents/Info.plist"
+python3 "${ROOT_DIR}/Tools/stamp-build.py" "${STAGING_APP}/Contents/Info.plist"
 for locale in en zh-Hans; do
     /bin/mkdir -p "${STAGING_APP}/Contents/Resources/${locale}.lproj"
     COPYFILE_DISABLE=1 /usr/bin/ditto --norsrc \

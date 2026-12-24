@@ -531,11 +531,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         )
     }
 
+    @objc private func showAboutPanel(_ sender: Any?) {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let raw = info["CFBundleShortVersionString"] as? String ?? ""
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .applicationName: localized("app.name"),
+            .applicationVersion: raw.replacingOccurrences(of: #"(?:\.0){1,2}$"#, with: "", options: .regularExpression),
+            .version: (info["FuyaoBuildTrain"] ?? info["CFBundleVersion"]) as? String ?? ""
+        ])
+    }
+
     private func configureMainMenu() {
         let mainMenu = NSMenu(title: localized("app.name"))
 
         let appMenu = NSMenu(title: localized("app.name"))
-        appMenu.addItem(menuItem("menu.about", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
+        let about = menuItem("menu.about", action: #selector(showAboutPanel(_:)))
+        about.target = self
+        appMenu.addItem(about)
         appMenu.addItem(.separator())
         // Standard ⌘, entry: opens the standalone window directly on the
         // Settings page; sidebar search and the native top category tabs share

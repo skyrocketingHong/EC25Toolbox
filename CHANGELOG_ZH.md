@@ -4,6 +4,10 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)。
 
+## 27.2.1
+
+- 修正版本号显示及发布校验。Beta 使用独立应用标识，保留调试符号，正式包保持原应用标识。
+
 ## 27.2
 
 ### 变更

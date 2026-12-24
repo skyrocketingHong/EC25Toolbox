@@ -26,9 +26,11 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>27.2.0</string>
+    <string>27.2.1</string>
     <key>CFBundleVersion</key>
-    <string>27.1.1</string>
+    <string>28</string>
+    <key>FuyaoBuildBaseline</key>
+    <string>27.2.0 1C1 27</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.utilities</string>
     <key>LSMinimumSystemVersion</key>

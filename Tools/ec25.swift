@@ -16,6 +16,10 @@ let scriptURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileU
 let rootURL = scriptURL.deletingLastPathComponent().deletingLastPathComponent()
 let buildURL = rootURL.appendingPathComponent(".build", isDirectory: true)
 let distURL = rootURL.appendingPathComponent("dist", isDirectory: true)
+let phase = environment["FUYAO_BUILD_PHASE"] ?? (environment["EC25_BUILD_CONFIGURATION"] == "debug" ? "beta" : "release")
+let beta = phase == "beta"
+let configuration = beta ? "debug" : "release"
+let appName = (environment["APP_NAME"] ?? "EC25 Toolbox") + (beta ? " Beta" : "")
 
 @discardableResult
 func run(
@@ -209,6 +213,8 @@ func buildBundledLPAC(
 private struct BundleVersions: Decodable {
     let CFBundleShortVersionString: String
     let CFBundleVersion: String
+    let CFBundleIdentifier: String
+    let FuyaoBuildBaseline: String?
 
     init(contentsOf url: URL) throws {
         self = try PropertyListDecoder().decode(Self.self, from: Data(contentsOf: url))
@@ -219,8 +225,7 @@ private struct BundleVersions: Decodable {
 func packageApp() throws -> URL {
     let sdkVersion = environment["MACOS_SDK_VERSION"] ?? "27"
     let toolchain = try developerDirectory(sdkVersion: sdkVersion)
-    let appName = environment["APP_NAME"] ?? "EC25 Toolbox"
-    let displayName = environment["BUNDLE_DISPLAY_NAME"] ?? appName
+    let displayName = environment["BUNDLE_DISPLAY_NAME"] ?? environment["APP_NAME"] ?? "EC25 Toolbox"
     let bundleIdentifier = environment["BUNDLE_IDENTIFIER"] ?? "ing.fuyaoskyrocket.ec25toolbox"
     let sourceVersions = try BundleVersions(
         contentsOf: rootURL.appendingPathComponent("Resources/EC25Toolbox-Info.plist")
@@ -246,8 +251,7 @@ func packageApp() throws -> URL {
     )
 
     var buildArguments = [
-        "build", "--disable-sandbox", "-c", "release",
-        "-debug-info-format", "none",
+        "build", "--disable-sandbox", "-c", configuration,
         "--scratch-path", buildURL.path,
         "--sdk", toolchain.sdk.path,
         "-Xlinker", "-platform_version",
@@ -255,6 +259,7 @@ func packageApp() throws -> URL {
         "-Xlinker", "26.0",
         "-Xlinker", sdkVersion.contains(".") ? sdkVersion : "\(sdkVersion).0"
     ]
+    if !beta { buildArguments += ["-debug-info-format", "none"] }
     let pluginCandidates = [
         toolchain.developer.appendingPathComponent("Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins"),
         URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins"),
@@ -275,14 +280,14 @@ func packageApp() throws -> URL {
     print("==> [1/4] 从内置源码构建 lpac")
     let builtLPACURL = try buildBundledLPAC(sdk: toolchain.sdk, extraEnvironment: toolEnvironment)
 
-    print("==> [2/4] 构建原生 SwiftUI 应用（release）")
+    print("==> [2/4] 构建原生 SwiftUI 应用（\(configuration)）")
     print("    Xcode: \(toolchain.developer.path)")
     print("    SDK: \(toolchain.sdk.path)")
     try run(toolchain.swift.path, buildArguments, currentDirectory: rootURL, extraEnvironment: toolEnvironment)
 
-    let builtBinaryURL = buildURL.appendingPathComponent("release/EC25Toolbox")
-    let builtHelperURL = buildURL.appendingPathComponent("release/EC25IKEHelper")
-    let builtSystemHelperURL = buildURL.appendingPathComponent("release/EC25SystemHelper")
+    let builtBinaryURL = buildURL.appendingPathComponent("\(configuration)/EC25Toolbox")
+    let builtHelperURL = buildURL.appendingPathComponent("\(configuration)/EC25IKEHelper")
+    let builtSystemHelperURL = buildURL.appendingPathComponent("\(configuration)/EC25SystemHelper")
     guard fileManager.isExecutableFile(atPath: builtBinaryURL.path) else {
         throw ToolFailure.message("构建产物不存在：\(builtBinaryURL.path)")
     }
@@ -296,7 +301,7 @@ func packageApp() throws -> URL {
         throw ToolFailure.message("System Helper LaunchDaemon plist 不存在：\(systemHelperPlistSourceURL.path)")
     }
     let builtResourceBundleURL = buildURL.appendingPathComponent(
-        "release/EC25Toolbox_EC25Toolbox.bundle",
+        "\(configuration)/EC25Toolbox_EC25Toolbox.bundle",
         isDirectory: true
     )
     guard fileManager.fileExists(atPath: builtResourceBundleURL.path) else {
@@ -380,6 +385,7 @@ func packageApp() throws -> URL {
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": appVersion,
         "CFBundleVersion": environment["BUILD_NUMBER"] ?? sourceVersions.CFBundleVersion,
+        "FuyaoBuildBaseline": sourceVersions.FuyaoBuildBaseline ?? "",
         "LSMinimumSystemVersion": "26.0",
         "LSUIElement": true,
         "NSHighResolutionCapable": true,
@@ -389,7 +395,10 @@ func packageApp() throws -> URL {
         "NSHumanReadableCopyright": "Copyright © 2026 扶摇 skyrocketing. Released under the GNU AGPL v3."
     ]
     let plistData = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-    try plistData.write(to: contentsURL.appendingPathComponent("Info.plist"), options: .atomic)
+    let plistURL = contentsURL.appendingPathComponent("Info.plist")
+    try plistData.write(to: plistURL, options: .atomic)
+    try run("/usr/bin/env", ["python3", rootURL.appendingPathComponent("Tools/stamp-build.py").path, plistURL.path],
+            extraEnvironment: ["FUYAO_BUILD_PHASE": phase])
     let helperLabel = "ing.fuyaoskyrocket.ec25toolbox.ike-helper"
     let helperPlist: [String: Any] = [
         "Label": helperLabel,
@@ -436,7 +445,7 @@ func packageApp() throws -> URL {
 func releaseArtifacts(skipBuild: Bool) throws {
     let appURL: URL
     if skipBuild {
-        appURL = distURL.appendingPathComponent("EC25 Toolbox.app", isDirectory: true)
+        appURL = distURL.appendingPathComponent("\(appName).app", isDirectory: true)
     } else {
         appURL = try packageApp()
     }
@@ -445,13 +454,22 @@ func releaseArtifacts(skipBuild: Bool) throws {
     }
 
     let packagedVersions = try BundleVersions(contentsOf: appURL.appendingPathComponent("Contents/Info.plist"))
-    let version = environment["VERSION"] ?? packagedVersions.CFBundleShortVersionString
+    let raw = packagedVersions.CFBundleShortVersionString
+    guard raw.range(of: #"^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}\z"#, options: .regularExpression) != nil,
+          packagedVersions.CFBundleIdentifier.hasSuffix(".beta") == beta else {
+        throw ToolFailure.message("应用版本或分发渠道不匹配")
+    }
+    let version = raw.replacingOccurrences(of: #"(?:\.0){1,2}$"#, with: "", options: .regularExpression)
+    if let requested = environment["VERSION"], requested != version {
+        throw ToolFailure.message("归档版本与应用不符，应为 \(version)")
+    }
 
     print("==> 验证签名")
     try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", appURL.path])
 
     let architecture = try run("/usr/bin/uname", ["-m"], captureOutput: true)
-    let baseName = "EC25-Toolbox-\(version)-\(architecture)"
+    let product = beta ? "EC25-Toolbox-Beta" : "EC25-Toolbox"
+    let baseName = "\(product)-\(version)-\(architecture)"
     let dmgURL = distURL.appendingPathComponent("\(baseName).dmg")
     let zipURL = distURL.appendingPathComponent("\(baseName).zip")
     try removeIfPresent(dmgURL)
@@ -475,7 +493,7 @@ func releaseArtifacts(skipBuild: Bool) throws {
     print("==> 生成 DMG")
     try run(
         "/usr/bin/hdiutil",
-        ["create", "-volname", "EC25 Toolbox", "-srcfolder", stageURL.path, "-ov", "-format", "UDZO", dmgURL.path]
+        ["create", "-volname", appName, "-srcfolder", stageURL.path, "-ov", "-format", "UDZO", dmgURL.path]
     )
 
     print("==> 生成 ZIP")
@@ -496,7 +514,7 @@ func releaseArtifacts(skipBuild: Bool) throws {
         captureOutput: true
     )
     try (sums + "\n").write(
-        to: distURL.appendingPathComponent("SHA256SUMS.txt"),
+        to: distURL.appendingPathComponent(beta ? "SHA256SUMS-Beta.txt" : "SHA256SUMS.txt"),
         atomically: true,
         encoding: .utf8
     )
@@ -514,6 +532,12 @@ func usage() {
 }
 
 do {
+    if let option = environment["EC25_BUILD_CONFIGURATION"], option != configuration {
+        throw ToolFailure.message("EC25_BUILD_CONFIGURATION 必须与 FUYAO_BUILD_PHASE 对应")
+    }
+    guard ["beta", "release"].contains(phase) else {
+        throw ToolFailure.message("FUYAO_BUILD_PHASE 仅支持 beta 或 release")
+    }
     let arguments = Array(CommandLine.arguments.dropFirst())
     guard let command = arguments.first else {
         usage()

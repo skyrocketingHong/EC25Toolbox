@@ -36,6 +36,7 @@ jobs:
             exit 1
           fi
           release_version="${app_version%.0}"
+          release_version="${release_version%.0}"
           if [[ "$(git log -1 --format=%s)" != "chore(release): $release_version" ]]; then
             echo "::error::The release commit must be chore(release): $release_version."
             exit 1
@@ -84,9 +85,11 @@ jobs:
           RELEASE_VERSION: ${{ steps.release.outputs.release_version }}
           APP_BUNDLE_VERSION: ${{ steps.release.outputs.app_version }}
         run: |
+          export FUYAO_BUILD_PHASE=release
           ./Tools/package_swiftui.sh
           app='dist/EC25 Toolbox.app'
           test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$APP_BUNDLE_VERSION"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = ing.fuyaoskyrocket.ec25toolbox
           test "$(lipo -archs "$app/Contents/MacOS/EC25Toolbox")" = arm64
           VERSION="$RELEASE_VERSION" swift Tools/ec25.swift release --no-build
 

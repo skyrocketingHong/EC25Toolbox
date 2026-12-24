@@ -15,7 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-26%2B%20(Apple%20Silicon)-lightgrey" alt="Platform: macOS 26 or later on Apple Silicon">
   <img src="https://img.shields.io/badge/Swift-6.2-orange" alt="Swift 6.2">
-  <img src="https://img.shields.io/badge/version-27.2-blue" alt="Version 27.2">
+  <img src="https://img.shields.io/badge/version-27.2.1-blue" alt="Version 27.2.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-blue" alt="AGPL-3.0-only license"></a>
 </p>
 
@@ -117,6 +117,8 @@ This compiles the app, the SMAppService system helper (and legacy IKE helper), a
 dist/EC25 Toolbox.app
 ```
 
+For a separate Beta app, run `FUYAO_BUILD_PHASE=beta ./Tools/package_swiftui.sh`. Beta keeps the SwiftPM Debug configuration and symbols. The default channel uses Release from the same source. The packaging step uses Python 3 to stamp the build number and app identity before signing. Beta uses a `.beta` bundle ID and the name `EC25 Toolbox Beta`. Helpers and archive data remain shared. Do not connect both apps to the same modem at once.
+
 > [!NOTE]
 > Local builds are Apple Silicon (`arm64`) only, ad hoc signed, and not notarized. Features that depend on macOS system-helper approval (`SMAppService`) require a properly signed distribution build for full deployment testing.
 
@@ -146,7 +148,7 @@ After running `./Tools/package_swiftui.sh`:
 swift Tools/ec25.swift release --no-build
 ```
 
-Generated `.app`, `.dmg`, `.zip`, and SHA-256 files are written to the ignored `dist/` directory.
+For a Beta archive, prefix the same command with `FUYAO_BUILD_PHASE=beta`. Generated `.app`, `.dmg`, `.zip`, and SHA-256 files are written to the ignored `dist/` directory.
 
 ## Tech Stack
 

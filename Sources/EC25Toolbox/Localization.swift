@@ -51,7 +51,12 @@ func setAppLocale(_ identifier: String) {
 
 /// Localizes a runtime string key from the active app bundle.
 func localized(_ key: String) -> String {
-    String(localized: String.LocalizationValue(key), bundle: appLocalizedBundle)
+    let value = String(localized: String.LocalizationValue(key), bundle: appLocalizedBundle)
+    if key == "app.name" || key == "menu.about" || key == "menu.hide",
+       let name = Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String, Bundle.main.bundleIdentifier?.hasSuffix(".beta") == true {
+        return value.replacingOccurrences(of: "EC25 Toolbox", with: name)
+    }
+    return value
 }
 
 /// Localizes and formats a string key using the user's current formatting locale.

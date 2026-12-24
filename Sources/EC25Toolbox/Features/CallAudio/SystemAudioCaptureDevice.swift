@@ -20,7 +20,7 @@ final class SystemAudioCaptureDevice {
         tap.name = "EC25 Toolbox System Audio"
         tap.isPrivate = true
         tap.muteBehavior = .unmuted
-        tap.bundleIDs = [AppIdentity.bundleIdentifier]
+        tap.bundleIDs = [Bundle.main.bundleIdentifier ?? AppIdentity.bundleIdentifier]
         tap.isProcessRestoreEnabled = true
 
         var createdTapID = AudioObjectID(kAudioObjectUnknown)
