@@ -21,6 +21,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Validate build trains and counters
+        run: |
+          python3 -B Tests/test_build_version.py
+          python3 Tools/stamp-build.py --lint
 
       - name: Validate release commit
         id: release
@@ -28,6 +34,7 @@ jobs:
         shell: bash
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 Tools/stamp-build.py --release
           app_version="$(plutil -extract CFBundleShortVersionString raw Resources/EC25Toolbox-Info.plist)"
           # ASVS 2.2.1: Validate the version before using it in tags or paths.
           component='(0|[1-9][0-9]*)'

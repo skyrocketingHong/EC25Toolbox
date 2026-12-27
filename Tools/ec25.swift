@@ -453,7 +453,10 @@ func releaseArtifacts(skipBuild: Bool) throws {
         throw ToolFailure.message("应用 bundle 不存在：\(appURL.path)")
     }
 
-    let packagedVersions = try BundleVersions(contentsOf: appURL.appendingPathComponent("Contents/Info.plist"))
+    let plist = appURL.appendingPathComponent("Contents/Info.plist")
+    try run("/usr/bin/env", ["python3", rootURL.appendingPathComponent("Tools/stamp-build.py").path,
+                             "--verify", plist.path], extraEnvironment: ["FUYAO_BUILD_PHASE": phase])
+    let packagedVersions = try BundleVersions(contentsOf: plist)
     let raw = packagedVersions.CFBundleShortVersionString
     guard raw.range(of: #"^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}\z"#, options: .regularExpression) != nil,
           packagedVersions.CFBundleIdentifier.hasSuffix(".beta") == beta else {

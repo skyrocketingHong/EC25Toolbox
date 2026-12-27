@@ -28,9 +28,9 @@
     <key>CFBundleShortVersionString</key>
     <string>27.2.1</string>
     <key>CFBundleVersion</key>
-    <string>28</string>
+    <string>29</string>
     <key>FuyaoBuildBaseline</key>
-    <string>27.2.0 1C1 27</string>
+    <string>27.2.1 1C2 28</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.utilities</string>
     <key>LSMinimumSystemVersion</key>

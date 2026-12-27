@@ -85,6 +85,8 @@
 
 ## 文档、许可与发布
 
+- M 从 0 起依次对应 A、B、C 至 Z、AA，P 不换 Train。发布后首批把上次正式版本、完整构建号和数字计数写入 `FuyaoBuildBaseline`，同批复用计数。用 `python3 Tools/stamp-build.py --lint` 预检两渠道，发版前取全正式标签并执行 `--release`，签名后用 `--verify <包内 Info.plist>` 核对实际渠道。
+
 - GitHub Actions 在发往 main 的推送和面向 main 的 PR 中运行 arm64 测试。仅当推送到 main 的最新提交标题精确为 `chore(release): <对外版本>`，且应用 Info.plist、双语更新日志、测试和打包均通过检查时，才为该提交打标签和发布 Release。发布提交、更新日志、归档名及标签使用相同的精简展示版本。
 - 项目文档采用与用户其他 GitHub 项目一致的中英文并行结构：英文入口 `README.md`、简体中文 `README_ZH.md`、英文 `CHANGELOG.md`、简体中文 `CHANGELOG_ZH.md`。四份文档保持结构和发布事实对应，顶部提供语言切换；内容只描述已确认功能、要求、构建、架构、数据隐私、实验边界和第三方来源。
 - 项目许可证为 GNU AGPL v3；vendored lpac、EasyLPAC、VoWiFi 参考和其他第三方内容必须保留各自的 LICENSE、NOTICE、REUSE 与来源说明。不得把早期参考项目描述成当前项目主体，也不得删除上游归属。
