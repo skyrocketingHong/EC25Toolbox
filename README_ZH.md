@@ -15,7 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-26%2B%20(Apple%20Silicon)-lightgrey" alt="平台：macOS 26 或更高版本（Apple Silicon）">
   <img src="https://img.shields.io/badge/Swift-6.2-orange" alt="Swift 6.2">
-  <img src="https://img.shields.io/badge/version-27.2.1-blue" alt="版本 27.2.1">
+  <img src="https://img.shields.io/badge/version-27.2.2-blue" alt="版本 27.2.2">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-blue" alt="AGPL-3.0-only 许可证"></a>
 </p>
 
@@ -118,6 +118,8 @@ dist/EC25 Toolbox.app
 ```
 
 运行 `FUYAO_BUILD_PHASE=beta ./Tools/package_swiftui.sh` 可构建独立的 Beta 应用。Beta 保留 SwiftPM 的 Debug 配置与调试符号，默认正式版从同一份源码按 Release 配置编译。打包时通过 Python 3 在签名前写入构建号与应用标识。Beta 的包名以 `.beta` 结尾，应用名为 `EC25 Toolbox Beta`。两个应用共用特权助手与归档数据，请勿同时连接同一台设备。
+
+运行 `python3 Tools/stamp-build.py --lint` 可预览两个渠道的版本和构建号。M 从 0 起依次对应 A、B、C，Z 之后是 AA。补丁保留原字母，Beta 沿用上次正式版本。发布前取全正式标签，执行 `python3 Tools/stamp-build.py --release`。基线、字母或计数不符时，先核对上一正式包的 `Info.plist`。
 
 > [!NOTE]
 > 本地构建仅面向 Apple Silicon（`arm64`），采用 ad hoc 签名且未经 Apple 公证。涉及系统助手（`SMAppService`）注册、批准与升级的完整流程需要在正式签名的分发包上验收。

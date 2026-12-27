@@ -4,6 +4,12 @@ English | [简体中文](./CHANGELOG_ZH.md)
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## 27.2.2
+
+### Fixed
+
+- Check build numbers against the previous release to reject stale baselines, incorrect train letters, and reused counters. Release 27.2.2 uses build `1C3`. The archive step verifies the packaged version and channel again.
+
 ## 27.2.1
 
 - Correct version display and archive validation. Beta keeps debug symbols and a separate bundle identity. Production builds retain the original bundle ID.

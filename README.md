@@ -15,7 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-26%2B%20(Apple%20Silicon)-lightgrey" alt="Platform: macOS 26 or later on Apple Silicon">
   <img src="https://img.shields.io/badge/Swift-6.2-orange" alt="Swift 6.2">
-  <img src="https://img.shields.io/badge/version-27.2.1-blue" alt="Version 27.2.1">
+  <img src="https://img.shields.io/badge/version-27.2.2-blue" alt="Version 27.2.2">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-blue" alt="AGPL-3.0-only license"></a>
 </p>
 
@@ -118,6 +118,8 @@ dist/EC25 Toolbox.app
 ```
 
 For a separate Beta app, run `FUYAO_BUILD_PHASE=beta ./Tools/package_swiftui.sh`. Beta keeps the SwiftPM Debug configuration and symbols. The default channel uses Release from the same source. The packaging step uses Python 3 to stamp the build number and app identity before signing. Beta uses a `.beta` bundle ID and the name `EC25 Toolbox Beta`. Helpers and archive data remain shared. Do not connect both apps to the same modem at once.
+
+Run `python3 Tools/stamp-build.py --lint` to preview both channels. Minor versions start at 0 for A and continue through Z to AA. Patches retain the train. Beta keeps the last published version. Before publishing, fetch all release tags and run `python3 Tools/stamp-build.py --release`. If the baseline, train, or counter differs, check the previous release bundle’s `Info.plist`.
 
 > [!NOTE]
 > Local builds are Apple Silicon (`arm64`) only, ad hoc signed, and not notarized. Features that depend on macOS system-helper approval (`SMAppService`) require a properly signed distribution build for full deployment testing.
